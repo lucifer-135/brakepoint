@@ -6,59 +6,104 @@
 <title>ATP Supervisor on QNX 8.0</title>
 <style>
   :root {
-    --bg: #0b0f14; --panel: #121820; --line: #1f2a36; --text: #e6edf3; --muted: #8b98a5;
+    color-scheme: dark;
+    --bg: #0b0f14; --panel: #121820; --raised: #1a222c; --line: #1f2a36;
+    --text: #e6edf3; --muted: #8b98a5;
     --ok: #3fb950; --ind: #e3b341; --warn: #f0883e; --brake: #f85149; --accent: #58a6ff;
+    /* Plot series. The canvas reads these, so the legend and the plot cannot drift apart. */
+    --c-limit: #5b6b7c; --c-permitted: var(--warn); --c-measured: var(--text);
+    --c-true: var(--ok); --c-ebi: var(--brake); --c-balise: var(--accent);
+    --c-curve: rgba(227, 179, 65, 0.12); --c-grid: var(--line);
   }
   * { box-sizing: border-box; }
+  ::selection { background: rgba(88, 166, 255, 0.35); }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px;
-           border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+         font-variant-numeric: tabular-nums; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+           padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0 6px 0 0; font-weight: 600; }
+  header h1 span { color: var(--muted); font-weight: 400; }
   .pill { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line);
-          color: var(--muted); font-size: 12px; }
+          color: var(--muted); font-size: 13px; }
   .pill.up { color: var(--ok); border-color: #23412c; }
   .pill.down { color: var(--brake); border-color: #4a2224; }
   .spacer { flex: 1; }
-  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px 20px; }
+  main { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-           padding: 14px; }
-  .speed { font-size: 64px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-  .unit { font-size: 16px; color: var(--muted); font-weight: 400; }
-  .row { display: flex; justify-content: space-between; padding: 4px 0;
-         border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+           padding: 14px 16px; }
+  h2 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;
+       margin: 0 0 10px; font-weight: 600; }
+  .speed { font-size: 64px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+  .unit { font-size: 17px; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+  .rows { margin-top: 12px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0;
+         border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
   .row span:first-child { color: var(--muted); }
-  #banner { margin-top: 12px; padding: 12px; border-radius: 6px; font-weight: 600;
-            text-align: center; background: #1a222c; }
+  .row span:last-child { text-align: right; }
+  .caution { color: var(--warn); font-weight: 600; }
+  .alert { color: var(--brake); font-weight: 600; }
+
+  #banner { margin-top: 14px; padding: 12px; border-radius: 6px; font-weight: 600;
+            text-align: center; background: var(--raised); }
   #banner.l1 { background: #3a3012; color: var(--ind); }
   #banner.l2, #banner.l3 { background: #3d2412; color: var(--warn); }
   #banner.l3 { animation: blink 0.8s steps(2) infinite; }
   #banner.l4, #banner.l5, #banner.latched { background: #4a1517; color: #ffd8d6; }
   #banner.derailed { background: var(--brake); color: #fff; }
   @keyframes blink { 50% { opacity: 0.55; } }
-  .plotwrap { position: relative; height: 380px; }
+
+  .plotwrap { position: relative; height: clamp(300px, 50vh, 560px); }
   canvas { width: 100%; height: 100%; display: block; }
-  .legend { display: flex; gap: 16px; color: var(--muted); font-size: 12px; margin-top: 8px; }
-  .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle;
-              margin-right: 6px; }
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
-  .stat .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .stat .k { color: var(--muted); font-size: 12px; }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
-  button, select { background: #1a222c; color: var(--text); border: 1px solid var(--line);
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px;
+            margin-top: 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { display: inline-block; width: 16px; height: 3px; }
+  .legend .dash { background: repeating-linear-gradient(90deg, var(--c-permitted) 0 6px, transparent 6px 10px); }
+  .legend .tri { width: 10px; height: 8px; background: var(--c-balise);
+                 clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .legend .area { width: 14px; height: 12px; background: var(--c-curve);
+                  border: 1px solid rgba(227, 179, 65, 0.35); }
+  body[data-mode="legacy"] .sup-only { display: none; }
+
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+  .stat .v { font-size: 24px; font-weight: 600; }
+  .stat .k { color: var(--muted); font-size: 13px; margin-top: 2px; }
+
+  fieldset.controls { margin: 16px 0 0; min-width: 0; display: flex; flex-wrap: wrap;
+                      gap: 14px 28px; align-items: flex-end; }
+  .group { display: flex; flex-direction: column; gap: 6px; }
+  .glabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
+            font-weight: 600; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, select { background: var(--raised); color: var(--text); border: 1px solid var(--line);
                    border-radius: 6px; padding: 7px 12px; font: inherit; cursor: pointer; }
-  button:hover { border-color: var(--accent); }
+  button:hover, select:hover { border-color: var(--accent); }
+  button:active { background: #222c38; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.primary { border-color: #6e2b2d; color: #ffd8d6; }
-  .controls .label { color: var(--muted); margin-left: 8px; }
-  #msg { color: var(--muted); font-size: 12px; margin-left: 8px; }
-  h2 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;
-       margin: 0 0 8px; font-weight: 600; }
+  button.primary:hover { border-color: var(--brake); }
+  fieldset:disabled button, fieldset:disabled select { opacity: 0.45; cursor: not-allowed; border-color: var(--line); }
+  #msg { color: var(--muted); font-size: 13px; flex: 1 1 240px; align-self: center; }
+  #msg.alert { color: var(--brake); }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
+    header { padding: 10px 12px; }
+    .spacer { display: none; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .plotwrap { height: 280px; }
+    .speed { font-size: 56px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #banner.l3 { animation: none; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>ATP Supervisor</h1>
+  <h1>ATP Supervisor <span>on QNX 8.0</span></h1>
   <span class="pill" id="link">VM: connecting</span>
   <span class="pill" id="mode">mode: -</span>
   <span class="spacer"></span>
@@ -69,8 +114,8 @@
     <div class="panel">
       <h2>Train</h2>
       <div class="speed"><span id="v">-</span> <span class="unit">km/h</span></div>
-      <div id="banner">Waiting for data</div>
-      <div style="margin-top:12px">
+      <div id="banner" role="status">Waiting for data</div>
+      <div class="rows">
         <div class="row"><span>Permitted speed</span><span id="vp">-</span></div>
         <div class="row"><span>Next target</span><span id="tgt">-</span></div>
         <div class="row"><span>Position</span><span id="pos">-</span></div>
@@ -92,13 +137,15 @@
   <section>
     <div class="panel">
       <h2>Speed against position</h2>
-      <div class="plotwrap"><canvas id="plot"></canvas></div>
+      <div class="plotwrap"><canvas id="plot" role="img" aria-label="Train speed against position, with the line speed limit and the braking curve"></canvas></div>
       <div class="legend">
-        <span><i style="background:#5b6b7c"></i>Line speed limit</span>
-        <span><i style="background:#f0883e"></i>Permitted speed</span>
-        <span><i style="background:#e6edf3"></i>Measured speed</span>
-        <span><i style="background:#3fb950"></i>True speed (simulator)</span>
-        <span><i style="background:#f85149"></i>Emergency-brake point</span>
+        <span><i style="background:var(--c-limit)"></i>Line speed limit</span>
+        <span class="sup-only"><i class="dash"></i>Permitted speed</span>
+        <span><i style="background:var(--c-measured)"></i>Measured speed</span>
+        <span><i style="background:var(--c-true)"></i>True speed (simulator)</span>
+        <span class="sup-only"><i style="background:var(--c-ebi)"></i>Emergency-brake point</span>
+        <span><i class="tri"></i>Balise</span>
+        <span><i class="area"></i>Curve</span>
       </div>
     </div>
     <div class="grid">
@@ -107,25 +154,43 @@
       <div class="panel stat"><div class="v" id="dm">-</div><div class="k">Brake dead-man trips</div></div>
       <div class="panel stat"><div class="v" id="restarts">-</div><div class="k">Restarts (advisor / display)</div></div>
     </div>
-    <div class="controls">
-      <button data-cmd='{"cmd":"restart","mode":"legacy"}'>Run legacy (balises only)</button>
-      <button data-cmd='{"cmd":"restart","mode":"supervised"}'>Run supervised</button>
-      <button class="primary" data-cmd='{"cmd":"reset"}'>Driver reset</button>
-      <span class="label">Sensor fault</span>
-      <select id="faultsel">
-        <option>none</option><option>tacho_drift</option><option>tacho_stuck</option>
-        <option>tacho_spikes</option><option>wheel_slip</option><option>wheel_slide</option>
-        <option>silent</option>
-      </select>
-      <button id="faultbtn">Inject</button>
-      <span class="label">AI</span>
-      <button data-cmd='{"cmd":"ai","value":"on"}'>On</button>
-      <button data-cmd='{"cmd":"ai","value":"off"}'>Off</button>
-      <button data-cmd='{"cmd":"ai","value":"relax"}'>Ask to relax</button>
-      <button data-cmd='{"cmd":"ai","value":"nan"}'>Send NaN</button>
-      <button data-cmd='{"cmd":"ai","value":"clean"}'>Clean</button>
-      <span id="msg"></span>
-    </div>
+    <fieldset class="panel controls" id="controls" aria-label="Controls" disabled>
+      <div class="group">
+        <span class="glabel">Scenario</span>
+        <div class="buttons">
+          <button data-cmd='{"cmd":"restart","mode":"legacy"}'>Run legacy (balises only)</button>
+          <button data-cmd='{"cmd":"restart","mode":"supervised"}'>Run supervised</button>
+        </div>
+      </div>
+      <div class="group">
+        <span class="glabel">Driver</span>
+        <div class="buttons">
+          <button class="primary" data-cmd='{"cmd":"reset"}'>Driver reset</button>
+        </div>
+      </div>
+      <div class="group">
+        <label class="glabel" for="faultsel">Sensor fault</label>
+        <div class="buttons">
+          <select id="faultsel">
+            <option>none</option><option>tacho_drift</option><option>tacho_stuck</option>
+            <option>tacho_spikes</option><option>wheel_slip</option><option>wheel_slide</option>
+            <option>silent</option>
+          </select>
+          <button id="faultbtn">Inject</button>
+        </div>
+      </div>
+      <div class="group">
+        <span class="glabel">AI advisor</span>
+        <div class="buttons">
+          <button data-cmd='{"cmd":"ai","value":"on"}'>On</button>
+          <button data-cmd='{"cmd":"ai","value":"off"}'>Off</button>
+          <button data-cmd='{"cmd":"ai","value":"relax"}'>Ask to relax</button>
+          <button data-cmd='{"cmd":"ai","value":"nan"}'>Send NaN</button>
+          <button data-cmd='{"cmd":"ai","value":"clean"}'>Stop injecting</button>
+        </div>
+      </div>
+      <div id="msg" role="status" aria-live="polite"></div>
+    </fieldset>
   </section>
 </main>
 <script>
@@ -138,39 +203,56 @@ const VMAX = 220;
 let track = null;
 let trace = [];   // [pos, measured, permitted, true]
 let last = null;
+let linkUp = false;
+let msgTimer = 0;
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 0) => (v === null || v === undefined || !isFinite(v)) ? "-" : v.toFixed(d);
+const css = getComputedStyle(document.documentElement);
+const COLOR = Object.fromEntries(["limit", "permitted", "measured", "true", "ebi", "balise", "curve",
+  "grid", "muted", "ind"].map((k) => [k, css.getPropertyValue(k === "muted" || k === "ind" ? `--${k}` : `--c-${k}`).trim()]));
 
 function decodeFaults(bits) {
   const names = FAULT_BITS.filter(([b]) => bits & b).map(([, n]) => n);
   return names.length ? names.join(", ") : "none";
 }
 
+/* Sets a value and marks it: "alert" for the brake or a fault, "caution" for anything else not nominal. */
+function show(id, text, state) {
+  const el = $(id);
+  el.textContent = text;
+  el.classList.remove("caution", "alert");
+  if (state) el.classList.add(state);
+}
+
 function onStatus(s) {
+  if (!linkUp) setLink(true);
   if (last && s.sim_pos + 50 < last.sim_pos) trace = [];   // a new run started
   last = s;
   trace.push([s.sim_pos, s.v, s.vp, s.sim_v]);
   if (trace.length > 8000) trace.shift();
+  document.body.dataset.mode = s.mode;
 
   $("v").textContent = fmt(s.v);
   $("vp").textContent = fmt(s.vp, 1) + " km/h";
   $("tgt").textContent = s.nt_d !== undefined ? `${fmt(s.nt_v)} km/h in ${fmt(s.nt_d)} m` : "-";
   $("pos").textContent = fmt(s.pos) + " m";
-  $("brake").textContent = ["none", "service", "emergency"][s.brake_applied] || "-";
-  $("faults").textContent = decodeFaults(s.faults);
-  $("simfault").textContent = s.fault;
+  show("brake", ["none", "service", "emergency"][s.brake_applied] || "-",
+       ["", "caution", "alert"][s.brake_applied]);
+  show("faults", decodeFaults(s.faults), s.faults ? "alert" : "");
+  show("simfault", s.fault, s.fault !== "none" ? "caution" : "");
   $("mode").textContent = "mode: " + s.mode;
   $("model").textContent = "model " + s.model;
   $("ai").textContent = s.ai ? "yes" : "no";
-  $("p").textContent = s.k === null ? "invalid" : fmt(Math.min(Math.max((s.k - 1) / 2, 0), 1) * 100) + " %";
+  show("p", s.k === null ? "invalid" : fmt(Math.min(Math.max((s.k - 1) / 2, 0), 1) * 100) + " %",
+       s.k === null ? "caution" : "");
   $("e").textContent = fmt(s.e * 100, 2) + " %";
   $("g_applied").textContent = s.g_applied;
   $("g_relax").textContent = s.g_relax;
   $("g_bad").textContent = `${s.g_invalid} / ${s.g_stale}`;
-  $("deadline").textContent = s.cycles ? `${s.cycles - s.missed} of ${s.cycles}` : "-";
+  show("deadline", s.cycles ? `${s.cycles - s.missed} of ${s.cycles}` : "-", s.missed ? "caution" : "");
   $("cmax").textContent = s.cmax_us + " µs";
-  $("dm").textContent = s.dm_trips;
-  $("restarts").textContent = `${s.r_adv} / ${s.r_dmi}`;
+  show("dm", s.dm_trips, s.dm_trips ? "alert" : "");
+  show("restarts", `${s.r_adv} / ${s.r_dmi}`, s.r_adv || s.r_dmi ? "caution" : "");
 
   const b = $("banner");
   if (s.derailed) {
@@ -198,26 +280,33 @@ function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
   if (!track) return;
-  const L = 44, R = 12, T = 10, B = 26;
+  const L = 44, R = 14, T = 24, B = 30;
   const X = (m) => L + (m / track.end) * (w - L - R);
   const Y = (v) => T + (1 - Math.min(v, VMAX) / VMAX) * (h - T - B);
 
-  g.strokeStyle = "#1f2a36"; g.fillStyle = "#8b98a5"; g.font = "11px system-ui"; g.lineWidth = 1;
+  g.font = "12px system-ui, sans-serif"; g.lineWidth = 1;
+  g.textAlign = "right";
   for (let v = 0; v <= VMAX; v += 40) {
+    g.strokeStyle = COLOR.grid;
     g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke();
-    g.fillText(v, 8, Y(v) + 4);
+    g.fillStyle = COLOR.muted; g.fillText(v, L - 8, Y(v) + 4);
   }
-  for (let m = 0; m <= track.end; m += 1000) {
-    g.fillText((m / 1000) + " km", X(m) - 12, h - 8);
+  g.textAlign = "center";
+  const kmStep = w < 520 ? 2000 : 1000;
+  for (let m = 0; m <= track.end; m += kmStep) {
+    g.fillText((m / 1000) + " km", Math.min(Math.max(X(m), L), w - R - 14), h - 6);
   }
   for (const [s, e, lim, curve] of track.seg) {
-    if (curve) { g.fillStyle = "rgba(227,179,65,0.10)"; g.fillRect(X(s), T, X(e) - X(s), h - T - B); }
-    g.strokeStyle = "#5b6b7c"; g.lineWidth = 2;
+    if (curve) {
+      g.fillStyle = COLOR.curve; g.fillRect(X(s), T, X(e) - X(s), h - T - B);
+      g.fillStyle = COLOR.ind; g.fillText(`Curve ${lim} km/h`, (X(s) + X(e)) / 2, T - 8);
+    }
+    g.strokeStyle = COLOR.limit; g.lineWidth = 2;
     g.beginPath(); g.moveTo(X(s), Y(lim)); g.lineTo(X(e), Y(lim)); g.stroke();
   }
-  g.fillStyle = "#58a6ff";
+  g.fillStyle = COLOR.balise;
   for (const [p] of track.bal) {
-    g.beginPath(); g.moveTo(X(p), h - B); g.lineTo(X(p) - 5, h - B + 8); g.lineTo(X(p) + 5, h - B + 8); g.fill();
+    g.beginPath(); g.moveTo(X(p), h - B + 1); g.lineTo(X(p) - 5, h - B + 9); g.lineTo(X(p) + 5, h - B + 9); g.fill();
   }
   const line = (idx, color, dash) => {
     g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dash || []);
@@ -225,30 +314,45 @@ function draw() {
     trace.forEach((t, i) => { if (t[idx] === null) return; i ? g.lineTo(X(t[0]), Y(t[idx])) : g.moveTo(X(t[0]), Y(t[idx])); });
     g.stroke(); g.setLineDash([]);
   };
-  if (last && last.mode === "supervised") line(2, "#f0883e", [6, 4]);
-  line(3, "#3fb950");
-  line(1, "#e6edf3");
+  if (last && last.mode === "supervised") line(2, COLOR.permitted, [6, 4]);
+  line(3, COLOR.true);
+  line(1, COLOR.measured);
   if (last) {
     if (last.mode === "supervised" && last.dt > 0 && last.debi > 0) {
       const ebi = last.pos + last.dt - last.debi;
-      g.strokeStyle = "#f85149"; g.lineWidth = 1.5;
+      g.strokeStyle = COLOR.ebi; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(X(ebi), T); g.lineTo(X(ebi), h - B); g.stroke();
     }
-    g.fillStyle = last.derailed ? "#f85149" : "#e6edf3";
+    g.fillStyle = last.derailed ? COLOR.ebi : COLOR.measured;
     g.beginPath(); g.arc(X(last.sim_pos), Y(last.sim_v), 5, 0, 2 * Math.PI); g.fill();
   }
 }
 
+/* Controls stay disabled while the VM link is down: a command then has nowhere to go. */
 function setLink(up) {
+  linkUp = up;
   const el = $("link");
   el.textContent = up ? "VM: connected" : "VM: disconnected, retrying";
   el.className = "pill " + (up ? "up" : "down");
+  $("controls").disabled = !up;
+}
+
+function note(text, isError) {
+  const el = $("msg");
+  el.textContent = text;
+  el.className = isError ? "alert" : "";
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { el.textContent = ""; }, isError ? 6000 : 2500);
 }
 
 async function send(body) {
-  const r = await fetch("/cmd", { method: "POST", body });
-  $("msg").textContent = r.ok ? "sent" : `refused (${r.status})`;
-  setTimeout(() => { $("msg").textContent = ""; }, 2500);
+  try {
+    const r = await fetch("/cmd", { method: "POST", body });
+    if (r.ok) note("Sent");
+    else note(`Refused by the bridge (HTTP ${r.status}). Check that dashboard/bridge.py is running.`, true);
+  } catch (err) {
+    note("Not sent: the bridge is not reachable. Start dashboard/bridge.py and reload this page.", true);
+  }
 }
 
 document.querySelectorAll("button[data-cmd]").forEach((b) => b.addEventListener("click", () => send(b.dataset.cmd)));
