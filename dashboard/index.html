@@ -5,216 +5,283 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATP Supervisor on QNX 8.0</title>
 <style>
+  /* Libre Franklin, SIL Open Font License 1.1 (fonts/OFL.txt). A variable font:
+     one file per character subset covers every weight. */
+  @font-face {
+    font-family: "Libre Franklin"; font-style: normal; font-weight: 100 900; font-display: swap;
+    src: url("fonts/libre-franklin-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+                   U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: "Libre Franklin"; font-style: normal; font-weight: 100 900; font-display: swap;
+    src: url("fonts/libre-franklin-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+                   U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+
+  /* A signal-box mimic panel: enamelled panels, a lit track diagram, lamps for
+     state and engraved plates for labels. The track diagram and the speed strip
+     share one distance axis, so position reads straight down. */
   :root {
     color-scheme: dark;
-    --bg: #0b0f14; --panel: #121820; --raised: #1a222c; --line: #1f2a36;
-    --text: #e6edf3; --muted: #8b98a5;
-    --ok: #3fb950; --ind: #e3b341; --warn: #f0883e; --brake: #f85149; --accent: #58a6ff;
+    --deep: #3a453f; --enamel: #56635b; --plate: #15191a; --plate-text: #e9ece6; --soft: #c5ccc5;
+    --track: #edefe9; --off: #2a302c; --key: #2b322e; --key-edge: #161b18;
+    --green: #4fb065; --white: #fff6dd; --amber: #f2a922; --red: #e0402f; --red-text: #ffb3a8;
     /* Plot series. The canvas reads these, so the legend and the plot cannot drift apart. */
-    --c-limit: #5b6b7c; --c-permitted: var(--warn); --c-measured: var(--text);
-    --c-true: var(--ok); --c-ebi: var(--brake); --c-balise: var(--accent);
-    --c-curve: rgba(227, 179, 65, 0.12); --c-grid: var(--line);
+    --c-limit: #7d8a81; --c-permitted: var(--amber); --c-measured: var(--white); --c-true: #6fcf84;
+    --c-ebi: var(--red); --c-curve: rgba(242, 169, 34, 0.13); --c-guide: #343e38;
+    --font: "Libre Franklin", "Franklin Gothic Medium", sans-serif;
   }
   * { box-sizing: border-box; }
-  ::selection { background: rgba(88, 166, 255, 0.35); }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-         font-variant-numeric: tabular-nums; }
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
-           padding: 12px 20px; border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 17px; margin: 0 6px 0 0; font-weight: 600; }
-  header h1 span { color: var(--muted); font-weight: 400; }
-  .pill { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line);
-          color: var(--muted); font-size: 13px; }
-  .pill.up { color: var(--ok); border-color: #23412c; }
-  .pill.down { color: var(--brake); border-color: #4a2224; }
-  .spacer { flex: 1; }
-  main { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-           padding: 14px 16px; }
-  h2 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;
-       margin: 0 0 10px; font-weight: 600; }
-  .speed { font-size: 64px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
-  .unit { font-size: 17px; color: var(--muted); font-weight: 400; letter-spacing: 0; }
-  .rows { margin-top: 12px; }
-  .row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0;
-         border-bottom: 1px solid var(--line); }
-  .row:last-child { border-bottom: 0; }
-  .row span:first-child { color: var(--muted); }
-  .row span:last-child { text-align: right; }
-  .caution { color: var(--warn); font-weight: 600; }
-  .alert { color: var(--brake); font-weight: 600; }
+  ::selection { background: rgba(242, 169, 34, 0.4); color: var(--white); }
+  html { scrollbar-color: var(--enamel) var(--deep); }
+  body { margin: 0; min-height: 100vh; background: var(--deep); color: var(--plate-text);
+         font: 15px/1.45 var(--font); font-variant-numeric: tabular-nums;
+         padding: 20px 28px 24px; display: flex; flex-direction: column; gap: 16px; }
 
-  #banner { margin-top: 14px; padding: 12px; border-radius: 6px; font-weight: 600;
-            text-align: center; background: var(--raised); }
-  #banner.l1 { background: #3a3012; color: var(--ind); }
-  #banner.l2, #banner.l3 { background: #3d2412; color: var(--warn); }
-  #banner.l3 { animation: blink 0.8s steps(2) infinite; }
-  #banner.l4, #banner.l5, #banner.latched { background: #4a1517; color: #ffd8d6; }
-  #banner.derailed { background: var(--brake); color: #fff; }
+  .plate { display: inline-block; background: var(--plate); color: var(--plate-text); border-radius: 3px;
+           padding: 5px 12px; font-weight: 600; font-size: 15px; line-height: 1.3;
+           box-shadow: inset 0 -1px 0 #000, 0 1px 0 rgba(255, 255, 255, 0.08); }
+  .panel { background: var(--enamel); border-radius: 6px; padding: 16px 20px;
+           box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 0 #222a26, 0 8px 18px rgba(0, 0, 0, 0.3); }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  header h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
+  .push { margin-left: auto; }
+
+  /* Lamps: the glow is the lamp being lit, as on a real panel. */
+  .lamp { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
+  .lamp i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--off);
+            box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.6); }
+  .lamp.on-green i { background: var(--green); box-shadow: 0 0 10px 2px rgba(79, 176, 101, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.25); }
+  .lamp.on-white i { background: var(--white); box-shadow: 0 0 10px 2px rgba(255, 246, 221, 0.5), inset 0 -2px 3px rgba(0, 0, 0, 0.15); }
+  .lamp.on-amber i { background: var(--amber); box-shadow: 0 0 12px 3px rgba(242, 169, 34, 0.6), inset 0 -2px 3px rgba(0, 0, 0, 0.25); }
+  .lamp.on-red i { background: var(--red); box-shadow: 0 0 12px 3px rgba(224, 64, 47, 0.6), inset 0 -2px 3px rgba(0, 0, 0, 0.25); }
+  .lamp.flash i { animation: flash 0.8s steps(2) infinite; }
+  @keyframes flash { 50% { background: var(--off); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.6); } }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* Annunciator: one lit tile that names the state in words. */
+  #banner { min-width: 360px; text-align: center; font-size: 18px; font-weight: 700; padding: 8px 18px;
+            border-radius: 4px; background: var(--plate); color: var(--soft);
+            box-shadow: inset 0 2px 6px #000; }
+  #banner.lvl-1 { background: var(--white); color: var(--plate); box-shadow: 0 0 14px rgba(255, 246, 221, 0.35); }
+  #banner.lvl-2, #banner.lvl-3, #banner.lvl-4 { background: var(--amber); color: #241800; box-shadow: 0 0 14px rgba(242, 169, 34, 0.4); }
+  #banner.lvl-3 { animation: blink 0.8s steps(2) infinite; }
+  #banner.lvl-5, #banner.latched, #banner.derailed { background: var(--red); color: #fff; box-shadow: 0 0 14px rgba(224, 64, 47, 0.45); }
   @keyframes blink { 50% { opacity: 0.55; } }
 
-  .plotwrap { position: relative; height: clamp(300px, 50vh, 560px); }
+  .diagram { padding: 14px 18px 12px; }
+  .plotwrap { position: relative; height: clamp(340px, 42vh, 470px); }
   canvas { width: 100%; height: 100%; display: block; }
-  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px;
-            margin-top: 10px; }
-  .legend span { display: inline-flex; align-items: center; gap: 7px; }
-  .legend i { display: inline-block; width: 16px; height: 3px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; margin-top: 8px; padding-left: 4px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; }
   .legend .dash { background: repeating-linear-gradient(90deg, var(--c-permitted) 0 6px, transparent 6px 10px); }
-  .legend .tri { width: 10px; height: 8px; background: var(--c-balise);
-                 clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-  .legend .area { width: 14px; height: 12px; background: var(--c-curve);
-                  border: 1px solid rgba(227, 179, 65, 0.35); }
+  .legend .sq { width: 11px; height: 11px; background: var(--amber); outline: 2px solid var(--plate); }
+  .legend .area { width: 16px; height: 12px; background: rgba(242, 169, 34, 0.35); }
   body[data-mode="legacy"] .sup-only { display: none; }
 
-  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-  .stat .v { font-size: 24px; font-weight: 600; }
-  .stat .k { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .modules { display: grid; grid-template-columns: 1.15fr 1fr 0.8fr 1.05fr 1.2fr 1.2fr; gap: 16px; }
+  .modules h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+  .lamps { display: grid; gap: 8px; }
+  .readout { background: var(--plate); border-radius: 4px; padding: 10px 14px 12px; box-shadow: inset 0 2px 6px #000; }
+  .readout .big { font-size: 64px; font-weight: 700; line-height: 1; color: var(--amber); letter-spacing: -0.02em; }
+  .readout .big small { font-size: 18px; font-weight: 500; color: #9aa59d; letter-spacing: 0; margin-left: 4px; }
+  .readout .sub { margin-top: 5px; color: var(--soft); font-size: 15px; }
+  .counter { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0;
+             border-bottom: 1px solid rgba(0, 0, 0, 0.25); font-size: 15px; }
+  .counter:last-child { border-bottom: 0; }
+  .counter b { font-size: 19px; font-weight: 700; background: var(--plate); padding: 1px 8px; border-radius: 3px;
+               min-width: 64px; text-align: right; }
+  .caution { color: var(--amber); }
+  .alert { color: var(--red-text); }
+  .counter b.alert { background: #3a1410; }
 
-  fieldset.controls { margin: 16px 0 0; min-width: 0; display: flex; flex-wrap: wrap;
-                      gap: 14px 28px; align-items: flex-end; }
-  .group { display: flex; flex-direction: column; gap: 6px; }
-  .glabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
-            font-weight: 600; }
-  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-  button, select { background: var(--raised); color: var(--text); border: 1px solid var(--line);
-                   border-radius: 6px; padding: 7px 12px; font: inherit; cursor: pointer; }
-  button:hover, select:hover { border-color: var(--accent); }
-  button:active { background: #222c38; }
-  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button.primary { border-color: #6e2b2d; color: #ffd8d6; }
-  button.primary:hover { border-color: var(--brake); }
-  fieldset:disabled button, fieldset:disabled select { opacity: 0.45; cursor: not-allowed; border-color: var(--line); }
-  #msg { color: var(--muted); font-size: 13px; flex: 1 1 240px; align-self: center; }
-  #msg.alert { color: var(--brake); }
+  fieldset.controls { margin: 0; border: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; }
+  .group { display: flex; flex-direction: column; gap: 8px; }
+  .group > .plate { display: block; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+  button, select { font: inherit; font-size: 15px; font-weight: 600; color: var(--plate-text); background: var(--key);
+                   border: 0; border-radius: 22px; padding: 10px 18px; cursor: pointer;
+                   box-shadow: 0 3px 0 var(--key-edge), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+  select { padding-right: 12px; }
+  button:hover, select:hover { background: #343c37; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--key-edge); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--white); outline-offset: 3px; }
+  button.red { background: #8f2a20; }
+  button.red:hover { background: #a3332a; }
+  fieldset:disabled button, fieldset:disabled select { opacity: 0.45; cursor: not-allowed; transform: none; }
+  #msg { flex: 1 1 240px; align-self: center; font-size: 15px; color: var(--soft); }
+  #msg.alert { color: var(--red-text); font-weight: 600; }
 
-  @media (max-width: 900px) {
-    main { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
-    header { padding: 10px 12px; }
-    .spacer { display: none; }
-    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .plotwrap { height: 280px; }
-    .speed { font-size: 56px; }
+  @media (max-width: 1300px) { .modules { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 800px) {
+    body { padding: 12px; gap: 12px; }
+    .modules { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .push { margin-left: 0; }
+    #banner { min-width: 0; width: 100%; }
+    .plotwrap { height: 320px; }
+    .readout .big { font-size: 56px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    #banner.l3 { animation: none; }
+    #banner.lvl-3, .lamp.flash i { animation: none; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>ATP Supervisor <span>on QNX 8.0</span></h1>
-  <span class="pill" id="link">VM: connecting</span>
-  <span class="pill" id="mode">mode: -</span>
-  <span class="spacer"></span>
-  <span class="pill" id="model">model -</span>
+  <h1>ATP supervisor</h1>
+  <span class="plate">QNX 8.0 in QEMU</span>
+  <span class="lamp" id="link"><i aria-hidden="true"></i><span class="txt">Connecting to the VM</span></span>
+  <span class="lamp" id="mode"><i aria-hidden="true"></i><span class="txt">Mode unknown</span></span>
+  <div id="banner" class="push" role="status">Waiting for data</div>
+  <span class="plate" id="model">Model -</span>
 </header>
-<main>
-  <section>
-    <div class="panel">
-      <h2>Train</h2>
-      <div class="speed"><span id="v">-</span> <span class="unit">km/h</span></div>
-      <div id="banner" role="status">Waiting for data</div>
-      <div class="rows">
-        <div class="row"><span>Permitted speed</span><span id="vp">-</span></div>
-        <div class="row"><span>Next target</span><span id="tgt">-</span></div>
-        <div class="row"><span>Position</span><span id="pos">-</span></div>
-        <div class="row"><span>Brake applied</span><span id="brake">-</span></div>
-        <div class="row"><span>Faults latched</span><span id="faults">-</span></div>
-        <div class="row"><span>Injected sensor fault</span><span id="simfault">-</span></div>
-      </div>
-    </div>
-    <div class="panel" style="margin-top:16px">
-      <h2>AI odometry advisor</h2>
-      <div class="row"><span>Advice enabled</span><span id="ai">-</span></div>
-      <div class="row"><span>Fault probability</span><span id="p">-</span></div>
-      <div class="row"><span>Speed-error margin</span><span id="e">-</span></div>
-      <div class="row"><span>Advice accepted</span><span id="g_applied">-</span></div>
-      <div class="row"><span>Narrowing refused</span><span id="g_relax">-</span></div>
-      <div class="row"><span>Invalid or stale ignored</span><span id="g_bad">-</span></div>
+
+<div class="panel diagram">
+  <div class="plotwrap"><canvas id="plot" role="img" aria-label="Track diagram with the train position, and below it train speed against position with the line speed limit and the braking curve"></canvas></div>
+  <div class="legend">
+    <span><i style="background:var(--c-measured)"></i>Measured speed</span>
+    <span><i style="background:var(--c-true)"></i>True speed (simulator)</span>
+    <span class="sup-only"><i class="dash"></i>Permitted speed</span>
+    <span><i style="background:var(--c-limit)"></i>Line speed limit</span>
+    <span class="sup-only"><i style="background:var(--c-ebi)"></i>Emergency-brake point</span>
+    <span><i class="sq"></i>Balise</span>
+    <span><i class="area"></i>Curve</span>
+  </div>
+</div>
+
+<div class="modules">
+  <section class="panel">
+    <h2><span class="plate">Train speed</span></h2>
+    <div class="readout">
+      <div class="big"><span id="v">-</span><small>km/h</small></div>
+      <div class="sub" id="vp">Permitted -</div>
+      <div class="sub" id="tgt">Next target -</div>
+      <div class="sub" id="pos">Position -</div>
+      <div class="sub" id="simfault">Injected sensor fault: -</div>
     </div>
   </section>
-  <section>
-    <div class="panel">
-      <h2>Speed against position</h2>
-      <div class="plotwrap"><canvas id="plot" role="img" aria-label="Train speed against position, with the line speed limit and the braking curve"></canvas></div>
-      <div class="legend">
-        <span><i style="background:var(--c-limit)"></i>Line speed limit</span>
-        <span class="sup-only"><i class="dash"></i>Permitted speed</span>
-        <span><i style="background:var(--c-measured)"></i>Measured speed</span>
-        <span><i style="background:var(--c-true)"></i>True speed (simulator)</span>
-        <span class="sup-only"><i style="background:var(--c-ebi)"></i>Emergency-brake point</span>
-        <span><i class="tri"></i>Balise</span>
-        <span><i class="area"></i>Curve</span>
-      </div>
-    </div>
-    <div class="grid">
-      <div class="panel stat"><div class="v" id="deadline">-</div><div class="k">10 ms cycles on time</div></div>
-      <div class="panel stat"><div class="v" id="cmax">-</div><div class="k">Longest cycle compute</div></div>
-      <div class="panel stat"><div class="v" id="dm">-</div><div class="k">Brake dead-man trips</div></div>
-      <div class="panel stat"><div class="v" id="restarts">-</div><div class="k">Restarts (advisor / display)</div></div>
-    </div>
-    <fieldset class="panel controls" id="controls" aria-label="Controls" disabled>
-      <div class="group">
-        <span class="glabel">Scenario</span>
-        <div class="buttons">
-          <button data-cmd='{"cmd":"restart","mode":"legacy"}'>Run legacy (balises only)</button>
-          <button data-cmd='{"cmd":"restart","mode":"supervised"}'>Run supervised</button>
-        </div>
-      </div>
-      <div class="group">
-        <span class="glabel">Driver</span>
-        <div class="buttons">
-          <button class="primary" data-cmd='{"cmd":"reset"}'>Driver reset</button>
-        </div>
-      </div>
-      <div class="group">
-        <label class="glabel" for="faultsel">Sensor fault</label>
-        <div class="buttons">
-          <select id="faultsel">
-            <option>none</option><option>tacho_drift</option><option>tacho_stuck</option>
-            <option>tacho_spikes</option><option>wheel_slip</option><option>wheel_slide</option>
-            <option>silent</option>
-          </select>
-          <button id="faultbtn">Inject</button>
-        </div>
-      </div>
-      <div class="group">
-        <span class="glabel">AI advisor</span>
-        <div class="buttons">
-          <button data-cmd='{"cmd":"ai","value":"on"}'>On</button>
-          <button data-cmd='{"cmd":"ai","value":"off"}'>Off</button>
-          <button data-cmd='{"cmd":"ai","value":"relax"}'>Ask to relax</button>
-          <button data-cmd='{"cmd":"ai","value":"nan"}'>Send NaN</button>
-          <button data-cmd='{"cmd":"ai","value":"clean"}'>Stop injecting</button>
-        </div>
-      </div>
-      <div id="msg" role="status" aria-live="polite"></div>
-    </fieldset>
+  <section class="panel">
+    <h2><span class="plate">Supervision</span></h2>
+    <div class="lamps" id="levels"></div>
   </section>
-</main>
+  <section class="panel">
+    <h2><span class="plate">Brake</span></h2>
+    <div class="lamps" id="brake"></div>
+  </section>
+  <section class="panel">
+    <h2><span class="plate">Faults latched</span></h2>
+    <div class="lamps" id="faults"></div>
+  </section>
+  <section class="panel">
+    <h2><span class="plate">AI odometry advisor</span></h2>
+    <div class="counter"><span>Advice</span><b id="ai">-</b></div>
+    <div class="counter"><span>Fault probability</span><b id="p">-</b></div>
+    <div class="counter"><span>Speed-error margin</span><b id="e">-</b></div>
+    <div class="counter"><span>Advice accepted</span><b id="g_applied">-</b></div>
+    <div class="counter"><span>Narrowing refused</span><b id="g_relax">-</b></div>
+    <div class="counter"><span>Invalid or stale ignored</span><b id="g_bad">-</b></div>
+  </section>
+  <section class="panel">
+    <h2><span class="plate">Real-time evidence</span></h2>
+    <div class="counter"><span>10 ms cycles on time</span><b id="deadline">-</b></div>
+    <div class="counter"><span>Cycles missed</span><b id="missed">-</b></div>
+    <div class="counter"><span>Longest cycle compute</span><b id="cmax">-</b></div>
+    <div class="counter"><span>Brake dead-man trips</span><b id="dm">-</b></div>
+    <div class="counter"><span>Restarts, advisor / display</span><b id="restarts">-</b></div>
+  </section>
+</div>
+
+<fieldset class="panel controls" id="controls" aria-label="Controls" disabled>
+  <div class="group">
+    <span class="plate">Run scenario</span>
+    <div class="buttons">
+      <button data-cmd='{"cmd":"restart","mode":"legacy"}'>Legacy, balises only</button>
+      <button data-cmd='{"cmd":"restart","mode":"supervised"}'>Supervised</button>
+    </div>
+  </div>
+  <div class="group">
+    <span class="plate">Driver</span>
+    <div class="buttons"><button class="red" data-cmd='{"cmd":"reset"}'>Driver reset</button></div>
+  </div>
+  <div class="group">
+    <label class="plate" for="faultsel">Sensor fault</label>
+    <div class="buttons">
+      <select id="faultsel">
+        <option>none</option><option>tacho_drift</option><option>tacho_stuck</option>
+        <option>tacho_spikes</option><option>wheel_slip</option><option>wheel_slide</option>
+        <option>silent</option>
+      </select>
+      <button id="faultbtn">Inject</button>
+    </div>
+  </div>
+  <div class="group">
+    <span class="plate">AI advisor</span>
+    <div class="buttons">
+      <button data-cmd='{"cmd":"ai","value":"on"}'>On</button>
+      <button data-cmd='{"cmd":"ai","value":"off"}'>Off</button>
+      <button data-cmd='{"cmd":"ai","value":"relax"}'>Ask to relax</button>
+      <button data-cmd='{"cmd":"ai","value":"nan"}'>Send NaN</button>
+      <button data-cmd='{"cmd":"ai","value":"clean"}'>Stop injecting</button>
+    </div>
+  </div>
+  <div id="msg" role="status" aria-live="polite"></div>
+</fieldset>
+
 <script>
 "use strict";
-const LEVELS = ["Normal supervision", "Indication: target ahead", "Overspeed",
-                "Warning: brake now", "Service brake intervention", "Emergency brake intervention"];
-const FAULT_BITS = [[1, "stale data"], [2, "sensor disagreement"], [4, "missed deadline"],
-                    [8, "sequence error"], [16, "end of track"]];
+const LEVELS = [["Normal", "green"], ["Indication", "white"], ["Overspeed", "amber"],
+                ["Warning", "amber"], ["Service brake", "amber"], ["Emergency brake", "red"]];
+const LEVEL_TEXT = ["Normal supervision", "Indication: target ahead", "Overspeed",
+                    "Warning: brake now", "Service brake intervention", "Emergency brake intervention"];
+const WARNING_LEVEL = 3;
+const BRAKE = [["Released", "green"], ["Service", "amber"], ["Emergency", "red"], ["Latched", "red"]];
+const FAULT_BITS = [[1, "Stale sensor data"], [2, "Sensor disagreement"], [4, "Missed deadline"],
+                    [8, "Sequence error"], [16, "End of track"]];
 const VMAX = 220;
+const CURVE_DROP = 34;   // the track line steps down after a curve, as drawn on a mimic panel
 let track = null;
-let trace = [];   // [pos, measured, permitted, true]
+let trace = [];   // [true position, measured, permitted, true speed]
 let last = null;
 let linkUp = false;
 let msgTimer = 0;
 const $ = (id) => document.getElementById(id);
-const fmt = (v, d = 0) => (v === null || v === undefined || !isFinite(v)) ? "-" : v.toFixed(d);
+const fmt = (v, d = 0) => (v === null || v === undefined || !isFinite(v)) ? "-"
+  : v.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
 const css = getComputedStyle(document.documentElement);
-const COLOR = Object.fromEntries(["limit", "permitted", "measured", "true", "ebi", "balise", "curve",
-  "grid", "muted", "ind"].map((k) => [k, css.getPropertyValue(k === "muted" || k === "ind" ? `--${k}` : `--c-${k}`).trim()]));
+const cssVar = (name) => css.getPropertyValue(name).trim();
+const COLOR = {
+  limit: cssVar("--c-limit"), permitted: cssVar("--c-permitted"), measured: cssVar("--c-measured"),
+  true: cssVar("--c-true"), ebi: cssVar("--c-ebi"), curve: cssVar("--c-curve"), guide: cssVar("--c-guide"),
+  plate: cssVar("--plate"), text: cssVar("--plate-text"), soft: cssVar("--soft"), track: cssVar("--track"),
+  amber: cssVar("--amber"), red: cssVar("--red"), redText: cssVar("--red-text"), white: cssVar("--white"),
+};
+const FONT = (weight, px) => `${weight} ${px}px ${cssVar("--font")}`;
 
-function decodeFaults(bits) {
-  const names = FAULT_BITS.filter(([b]) => bits & b).map(([, n]) => n);
-  return names.length ? names.join(", ") : "none";
+function makeLamps(containerId, names) {
+  return names.map((name) => {
+    const el = document.createElement("span");
+    el.className = "lamp";
+    el.innerHTML = `<i aria-hidden="true"></i><span class="txt"></span><span class="sr"></span>`;
+    el.querySelector(".txt").textContent = name;
+    $(containerId).append(el);
+    return el;
+  });
 }
+const levelLamps = makeLamps("levels", LEVELS.map(([n]) => n));
+const brakeLamps = makeLamps("brake", BRAKE.map(([n]) => n));
+const faultLamps = makeLamps("faults", FAULT_BITS.map(([, n]) => n));
+
+/* Lights a lamp in a colour, or turns it off with null. */
+function setLamp(el, color, flash) {
+  el.className = "lamp" + (color ? " on-" + color : "") + (color && flash ? " flash" : "");
+  const sr = el.querySelector(".sr");
+  if (sr) sr.textContent = color ? ", lit" : "";
+}
+function setLampText(el, text) { el.querySelector(".txt").textContent = text; }
 
 /* Sets a value and marks it: "alert" for the brake or a fault, "caution" for anything else not nominal. */
 function show(id, text, state) {
@@ -233,107 +300,203 @@ function onStatus(s) {
   document.body.dataset.mode = s.mode;
 
   $("v").textContent = fmt(s.v);
-  $("vp").textContent = fmt(s.vp, 1) + " km/h";
-  $("tgt").textContent = s.nt_d !== undefined ? `${fmt(s.nt_v)} km/h in ${fmt(s.nt_d)} m` : "-";
-  $("pos").textContent = fmt(s.pos) + " m";
-  show("brake", ["none", "service", "emergency"][s.brake_applied] || "-",
-       ["", "caution", "alert"][s.brake_applied]);
-  show("faults", decodeFaults(s.faults), s.faults ? "alert" : "");
-  show("simfault", s.fault, s.fault !== "none" ? "caution" : "");
-  $("mode").textContent = "mode: " + s.mode;
-  $("model").textContent = "model " + s.model;
-  $("ai").textContent = s.ai ? "yes" : "no";
+  $("vp").textContent = `Permitted ${fmt(s.vp, 1)} km/h`;
+  $("tgt").textContent = s.nt_d !== undefined ? `Next target: ${fmt(s.nt_v)} km/h in ${fmt(s.nt_d)} m` : "Next target: none ahead";
+  $("pos").textContent = `Position ${fmt(s.pos)} m`;
+  show("simfault", `Injected sensor fault: ${s.fault}`, s.fault !== "none" ? "caution" : "");
+  setLampText($("mode"), s.mode === "legacy" ? "Legacy mode, balises only" : "Supervised mode");
+  setLamp($("mode"), s.mode === "legacy" ? "amber" : "white");
+  $("model").textContent = "Model " + s.model;
+
+  levelLamps.forEach((el, i) => setLamp(el, s.atp && i === s.level ? LEVELS[i][1] : null, i === WARNING_LEVEL));
+  const latched = s.latched || s.brake_latched;
+  setLamp(brakeLamps[0], s.brake_applied === 0 ? "green" : null);
+  setLamp(brakeLamps[1], s.brake_applied === 1 ? "amber" : null);
+  setLamp(brakeLamps[2], s.brake_applied === 2 ? "red" : null);
+  setLamp(brakeLamps[3], latched ? "red" : null);
+  faultLamps.forEach((el, i) => setLamp(el, s.faults & FAULT_BITS[i][0] ? "red" : null));
+
+  $("ai").textContent = s.ai ? "On" : "Off";
   show("p", s.k === null ? "invalid" : fmt(Math.min(Math.max((s.k - 1) / 2, 0), 1) * 100) + " %",
        s.k === null ? "caution" : "");
   $("e").textContent = fmt(s.e * 100, 2) + " %";
-  $("g_applied").textContent = s.g_applied;
-  $("g_relax").textContent = s.g_relax;
-  $("g_bad").textContent = `${s.g_invalid} / ${s.g_stale}`;
-  show("deadline", s.cycles ? `${s.cycles - s.missed} of ${s.cycles}` : "-", s.missed ? "caution" : "");
+  $("g_applied").textContent = fmt(s.g_applied);
+  show("g_relax", fmt(s.g_relax), "");
+  $("g_bad").textContent = `${fmt(s.g_invalid)} / ${fmt(s.g_stale)}`;
+  $("deadline").textContent = s.cycles ? fmt(s.cycles - s.missed) : "-";
+  show("missed", fmt(s.missed), s.missed ? "caution" : "");
   $("cmax").textContent = s.cmax_us + " µs";
-  show("dm", s.dm_trips, s.dm_trips ? "alert" : "");
+  show("dm", fmt(s.dm_trips), s.dm_trips ? "alert" : "");
   show("restarts", `${s.r_adv} / ${s.r_dmi}`, s.r_adv || s.r_dmi ? "caution" : "");
 
   const b = $("banner");
   if (s.derailed) {
-    b.className = "derailed";
+    b.className = "push derailed";
     b.textContent = `Derailed at ${fmt(s.derail_v)} km/h`;
   } else if (!s.atp) {
-    b.className = "latched";
+    b.className = "push latched";
     b.textContent = "Supervisor not running";
-  } else if (s.latched) {
-    b.className = "latched";
+  } else if (latched) {
+    b.className = "push latched";
     b.textContent = "Emergency brake latched: stop, then driver reset";
   } else {
-    b.className = "l" + s.level;
-    b.textContent = LEVELS[s.level] || "-";
+    b.className = "push lvl-" + s.level;
+    b.textContent = LEVEL_TEXT[s.level] || "-";
   }
   draw();
+}
+
+/* Splits the line into track sections: each curve is one section, straight
+   track is cut at every kilometre. y is where the line sits on the diagram. */
+function sections(yTrack) {
+  const out = [];
+  let y = yTrack;
+  for (const [s, e, , curve] of track.seg) {
+    if (curve) {
+      out.push({ a: s, b: e, y, curve: true });
+      y = Math.min(y + CURVE_DROP, yTrack + 2 * CURVE_DROP);
+      continue;
+    }
+    let a = s;
+    for (let km = Math.floor(s / 1000) + 1; km * 1000 < e; km++) { out.push({ a, b: km * 1000, y }); a = km * 1000; }
+    out.push({ a, b: e, y });
+  }
+  return out;
 }
 
 function draw() {
   const c = $("plot");
   const dpr = window.devicePixelRatio || 1;
   const w = c.clientWidth, h = c.clientHeight;
-  if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
   const g = c.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  if (!track) return;
-  const L = 44, R = 14, T = 24, B = 30;
-  const X = (m) => L + (m / track.end) * (w - L - R);
-  const Y = (v) => T + (1 - Math.min(v, VMAX) / VMAX) * (h - T - B);
+  if (!track) {
+    g.fillStyle = COLOR.text; g.font = FONT(600, 16);
+    g.fillText("Waiting for the track from the VM", 20, 40);
+    return;
+  }
+  const narrow = w < 700;
+  const L = narrow ? 40 : 52, R = narrow ? 12 : 20;
+  const X = (m) => L + (Math.min(Math.max(m, 0), track.end) / track.end) * (w - L - R);
+  const yTrack = 96, s0 = 200, s1 = h - 30;
+  const Y = (v) => s1 - (Math.min(Math.max(v, 0), VMAX) / VMAX) * (s1 - s0);
+  const secs = sections(yTrack);
+  const secAt = (m) => secs.find((q) => m >= q.a && m < q.b) || secs[secs.length - 1];
+  const trackY = (m) => {
+    const q = secAt(m);
+    return q.curve ? q.y + CURVE_DROP * (m - q.a) / (q.b - q.a) : q.y;
+  };
+  const labelX = (x, half) => Math.min(Math.max(x, L + half), w - R - half);
 
-  g.font = "12px system-ui, sans-serif"; g.lineWidth = 1;
-  g.textAlign = "right";
-  for (let v = 0; v <= VMAX; v += 40) {
-    g.strokeStyle = COLOR.grid;
-    g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke();
-    g.fillStyle = COLOR.muted; g.fillText(v, L - 8, Y(v) + 4);
-  }
-  g.textAlign = "center";
-  const kmStep = w < 520 ? 2000 : 1000;
-  for (let m = 0; m <= track.end; m += kmStep) {
-    g.fillText((m / 1000) + " km", Math.min(Math.max(X(m), L), w - R - 14), h - 6);
-  }
-  for (const [s, e, lim, curve] of track.seg) {
-    if (curve) {
-      g.fillStyle = COLOR.curve; g.fillRect(X(s), T, X(e) - X(s), h - T - B);
-      g.fillStyle = COLOR.ind; g.fillText(`Curve ${lim} km/h`, (X(s) + X(e)) / 2, T - 8);
-    }
-    g.strokeStyle = COLOR.limit; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(X(s), Y(lim)); g.lineTo(X(e), Y(lim)); g.stroke();
-  }
-  g.fillStyle = COLOR.balise;
-  for (const [p] of track.bal) {
-    g.beginPath(); g.moveTo(X(p), h - B + 1); g.lineTo(X(p) - 5, h - B + 9); g.lineTo(X(p) + 5, h - B + 9); g.fill();
-  }
-  const line = (idx, color, dash) => {
-    g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dash || []);
+  // Track diagram.
+  const occupied = last ? secAt(last.sim_pos) : null;
+  const strokeSection = (q) => {
     g.beginPath();
-    trace.forEach((t, i) => { if (t[idx] === null) return; i ? g.lineTo(X(t[0]), Y(t[idx])) : g.moveTo(X(t[0]), Y(t[idx])); });
+    if (q.curve) {
+      const x0 = X(q.a), x1 = X(q.b);
+      g.moveTo(x0, q.y);
+      g.bezierCurveTo(x0 + (x1 - x0) * 0.45, q.y, x0 + (x1 - x0) * 0.55, q.y + CURVE_DROP, x1, q.y + CURVE_DROP);
+    } else {
+      g.moveTo(X(q.a) + 3, q.y); g.lineTo(X(q.b) - 3, q.y);
+    }
+    g.stroke();
+  };
+  g.lineCap = "butt"; g.lineWidth = narrow ? 6 : 9;
+  for (const q of secs) {
+    g.save();
+    if (q === occupied) { g.strokeStyle = COLOR.red; g.shadowColor = "rgba(224, 64, 47, 0.8)"; g.shadowBlur = 14; }
+    else g.strokeStyle = COLOR.track;
+    strokeSection(q);
+    g.restore();
+  }
+  let prevLimit = null;
+  g.textAlign = "center";
+  for (const [s, e, lim, curve] of track.seg) {
+    if (lim !== prevLimit) {
+      g.font = FONT(800, narrow ? 15 : 19);
+      const pw = Math.max(44, g.measureText(String(lim)).width + 18), px = Math.min(X(s) + 4, w - R - pw);
+      g.fillStyle = "#f7f7f2"; g.strokeStyle = COLOR.plate; g.lineWidth = 2;
+      g.beginPath(); g.roundRect(px, 14, pw, 30, 3); g.fill(); g.stroke();
+      g.fillStyle = COLOR.plate; g.fillText(String(lim), px + pw / 2, 36);
+      prevLimit = lim;
+    }
+    if (curve) {
+      g.font = FONT(700, narrow ? 13 : 16); g.fillStyle = COLOR.amber;
+      g.fillText(`Curve ${lim} km/h`, labelX((X(s) + X(e)) / 2, 60), trackY(e - 1) + 30);
+    }
+  }
+  g.font = FONT(500, narrow ? 12 : 14);
+  for (const [p] of track.bal) {
+    const y = trackY(p);
+    g.fillStyle = COLOR.amber; g.strokeStyle = COLOR.plate; g.lineWidth = 2;
+    g.fillRect(X(p) - 7, y + 12, 14, 14); g.strokeRect(X(p) - 7, y + 12, 14, 14);
+    g.fillStyle = COLOR.text; g.fillText(`Balise ${fmt(p / 1000, 1)} km`, labelX(X(p), 50), y + 44);
+  }
+  const ebi = last && last.mode === "supervised" && last.dt > 0 && last.debi > 0 ? last.pos + last.dt - last.debi : null;
+  if (ebi !== null && ebi <= track.end) {
+    g.strokeStyle = COLOR.red; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(X(ebi), trackY(ebi) - 24); g.lineTo(X(ebi), trackY(ebi) + 22); g.stroke();
+  }
+  if (last) {
+    const x = X(last.sim_pos), y = trackY(last.sim_pos);
+    g.fillStyle = last.derailed ? COLOR.red : COLOR.white; g.strokeStyle = COLOR.plate; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(x - 12, y - 7, 24, 14, 3); g.fill(); g.stroke();
+    g.font = FONT(700, narrow ? 14 : 17); g.fillStyle = last.derailed ? COLOR.redText : COLOR.white;
+    g.fillText(last.derailed ? `Derailed at ${fmt(last.derail_v)} km/h` : `Train ${fmt(last.sim_pos)} m`, labelX(x, 70), y - 20);
+  }
+
+  // Speed strip on the same distance axis.
+  g.fillStyle = COLOR.plate;
+  g.beginPath(); g.roundRect(L, s0 - 8, w - L - R, s1 - s0 + 16, 4); g.fill();
+  for (const [s, e, , curve] of track.seg) {
+    if (curve) { g.fillStyle = COLOR.curve; g.fillRect(X(s), s0 - 8, X(e) - X(s), s1 - s0 + 16); }
+  }
+  g.font = FONT(500, narrow ? 12 : 13); g.textAlign = "right";
+  for (let v = 0; v <= 200; v += 40) {
+    g.strokeStyle = COLOR.guide; g.lineWidth = 1; g.setLineDash([2, 5]);
+    g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = COLOR.text; g.fillText(String(v), L - 8, Y(v) + 4);
+  }
+  g.strokeStyle = COLOR.limit; g.lineWidth = 3;
+  for (const [s, e, lim] of track.seg) { g.beginPath(); g.moveTo(X(s), Y(lim)); g.lineTo(X(e), Y(lim)); g.stroke(); }
+  const series = (idx, color, width, dash) => {
+    g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash || []); g.lineJoin = "round";
+    g.beginPath();
+    let started = false;
+    for (const t of trace) {
+      if (t[idx] === null || !isFinite(t[idx])) { started = false; continue; }
+      if (started) g.lineTo(X(t[0]), Y(t[idx])); else { g.moveTo(X(t[0]), Y(t[idx])); started = true; }
+    }
     g.stroke(); g.setLineDash([]);
   };
-  if (last && last.mode === "supervised") line(2, COLOR.permitted, [6, 4]);
-  line(3, COLOR.true);
-  line(1, COLOR.measured);
-  if (last) {
-    if (last.mode === "supervised" && last.dt > 0 && last.debi > 0) {
-      const ebi = last.pos + last.dt - last.debi;
-      g.strokeStyle = COLOR.ebi; g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(X(ebi), T); g.lineTo(X(ebi), h - B); g.stroke();
-    }
-    g.fillStyle = last.derailed ? COLOR.ebi : COLOR.measured;
-    g.beginPath(); g.arc(X(last.sim_pos), Y(last.sim_v), 5, 0, 2 * Math.PI); g.fill();
+  if (last && last.mode === "supervised") series(2, COLOR.permitted, 2.5, [8, 6]);
+  series(3, COLOR.true, 2);
+  series(1, COLOR.measured, 3);
+  if (ebi !== null && ebi <= track.end) {
+    g.strokeStyle = COLOR.ebi; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(X(ebi), s0 - 8); g.lineTo(X(ebi), s1 + 8); g.stroke();
+    const right = X(ebi) < w - R - 190;
+    g.textAlign = right ? "left" : "right"; g.font = FONT(600, 13); g.fillStyle = COLOR.redText;
+    g.fillText("Emergency-brake point", X(ebi) + (right ? 8 : -8), s0 + 10);
   }
+  if (last) {
+    g.fillStyle = last.derailed ? COLOR.red : COLOR.measured;
+    g.beginPath(); g.arc(X(last.sim_pos), Y(last.v), 6, 0, 2 * Math.PI); g.fill();
+  }
+  g.textAlign = "center"; g.font = FONT(500, narrow ? 12 : 14); g.fillStyle = COLOR.text;
+  const kmStep = narrow ? 2000 : 1000;
+  for (let m = 0; m <= track.end; m += kmStep) g.fillText(`${m / 1000} km`, labelX(X(m), 18), h - 6);
 }
 
 /* Controls stay disabled while the VM link is down: a command then has nowhere to go. */
 function setLink(up) {
   linkUp = up;
-  const el = $("link");
-  el.textContent = up ? "VM: connected" : "VM: disconnected, retrying";
-  el.className = "pill " + (up ? "up" : "down");
+  setLampText($("link"), up ? "VM connected" : "VM disconnected, retrying");
+  setLamp($("link"), up ? "green" : "red");
   $("controls").disabled = !up;
 }
 
@@ -358,6 +521,7 @@ async function send(body) {
 document.querySelectorAll("button[data-cmd]").forEach((b) => b.addEventListener("click", () => send(b.dataset.cmd)));
 $("faultbtn").addEventListener("click", () => send(JSON.stringify({ cmd: "fault", name: $("faultsel").value })));
 window.addEventListener("resize", draw);
+document.fonts.ready.then(draw);
 
 const es = new EventSource("/events");
 es.onmessage = (ev) => {

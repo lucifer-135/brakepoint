@@ -1,5 +1,5 @@
 # Build and test entry points. Run inside WSL Ubuntu.
-#   make host-test   build and run the host unit tests (gcc)
+#   make host-test   build and run the host unit tests (gcc) and the dashboard bridge tests (python3)
 #   make target      build the QNX 8.0 x86_64 programs (needs qnxsdp-env.sh sourced)
 #   make dataset     generate the AI training data on the host
 
@@ -22,7 +22,8 @@ TARGET_BINS   := $(addprefix build/x86_64/,$(PROGRAMS))
 .SECONDEXPANSION:
 
 host-test: $(HOST_TESTS)
-	@fail=0; for t in $(HOST_TESTS); do ./$$t || fail=1; done; exit $$fail
+	@fail=0; for t in $(HOST_TESTS); do ./$$t || fail=1; done; \
+	python3 -m unittest discover -s tests/host -p 'test_*.py' || fail=1; exit $$fail
 
 build/host/test_%: tests/host/test_%.c $(COMMON_SRC) $(COMMON_HDR) $(wildcard tests/host/*.h)
 	@mkdir -p build/host

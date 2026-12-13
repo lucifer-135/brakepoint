@@ -12,6 +12,7 @@ connection attempt, so a VM reboot with a new address is picked up.
 import argparse
 import json
 import queue
+import re
 import socket
 import subprocess
 import threading
@@ -21,6 +22,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 VM_IP_SCRIPT = HERE.parent / "tools" / "vm-ip.sh"
+FONTS = HERE / "fonts"
+# A plain file name only: no slashes, dots or escapes can reach outside dashboard/fonts.
+FONT_NAME = re.compile(r"[a-z0-9-]+\.woff2")
 RETRY_S = 2.0
 ALLOWED = {
     "reset": None,
@@ -132,8 +136,23 @@ def make_handler(hub):
                 self.wfile.write(body)
             elif self.path == "/events":
                 self.stream_events()
+            elif self.path.startswith("/fonts/"):
+                self.serve_font(self.path[len("/fonts/"):])
             else:
                 self.send_error(404)
+
+        def serve_font(self, name):
+            path = FONTS / name
+            if not FONT_NAME.fullmatch(name) or not path.is_file():
+                self.send_error(404)
+                return
+            body = path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "font/woff2")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "max-age=86400")
+            self.end_headers()
+            self.wfile.write(body)
 
         def stream_events(self):
             self.send_response(200)
