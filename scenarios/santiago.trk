@@ -1,0 +1,19 @@
+# Simplified approach to the Angrois curve (Santiago de Compostela, 24 July 2013).
+# Positions in metres, speeds in km/h. Not survey data: distances are chosen so
+# the run fits a short demo while keeping the real speeds (195 km/h into 80 km/h).
+#
+# seg <start_m> <end_m> <limit_kmh> <gradient_permille> <curve 0|1>
+seg 0    4000 200 0 0
+seg 4000 4400 80  0 1
+seg 4400 6000 80  0 0
+#
+# Legacy ASFA-style balises: speed is checked only when a balise is passed.
+# balise <pos_m> <check_limit_kmh>
+balise 1500 200
+balise 3200 200
+#
+# driver <start_m> <start_kmh> <cruise_kmh> <brake_at_m>
+# The driver keeps 195 km/h and only starts braking 250 m before the curve.
+driver 0 195 195 3750
+#
+end 6000
