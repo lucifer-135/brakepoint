@@ -1,0 +1,6 @@
+# Safety processes and their track file go into the boot image (IFS), so
+# they can start before the disk partitions and networking are up.
+# @REPO@ is replaced with the repository path by image/build-image.sh.
+[uid=0 gid=0 perms=0755] brake_rm=@REPO@/build/x86_64/brake_rm
+[uid=0 gid=0 perms=0755] atp=@REPO@/build/x86_64/atp
+[uid=0 gid=0 perms=0444] santiago.trk=@REPO@/scenarios/santiago.trk

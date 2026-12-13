@@ -1,0 +1,3 @@
+# Non-safety processes start last, after networking: the simulator, the AI
+# advisor and the display server (as uid 1000), all under the launcher.
+/data/atp/launcher -d /data/atp -t /data/atp/scenarios/santiago.trk > /tmp/atp_launcher.log 2>&1 &

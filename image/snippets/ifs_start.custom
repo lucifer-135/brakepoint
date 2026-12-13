@@ -1,0 +1,6 @@
+    # The brake stage first, then the supervisor: from here on the brake
+    # is applied unless atp commands otherwise every 10 ms.
+    display_msg "ATP: starting brake_rm and atp from the IFS"
+    brake_rm -u 0 &
+    waitfor /dev/brake
+    atp -t /proc/boot/santiago.trk -m supervised &

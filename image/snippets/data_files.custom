@@ -1,0 +1,12 @@
+# Non-safety programs and scenarios on the data partition (/data/atp).
+[uid=0 gid=0 dperms=755 type=dir] atp
+[uid=0 gid=0 dperms=755 type=dir] atp/scenarios
+[uid=0 gid=0 perms=0755] atp/launcher=@REPO@/build/x86_64/launcher
+[uid=0 gid=0 perms=0755] atp/train_sim=@REPO@/build/x86_64/train_sim
+[uid=0 gid=0 perms=0755] atp/advisor=@REPO@/build/x86_64/advisor
+[uid=0 gid=0 perms=0755] atp/dmi=@REPO@/build/x86_64/dmi
+[uid=0 gid=0 perms=0755] atp/atpctl=@REPO@/build/x86_64/atpctl
+[uid=0 gid=0 perms=0755] atp/cpuhog=@REPO@/build/x86_64/cpuhog
+[uid=0 gid=0 perms=0755] atp/brake_rm=@REPO@/build/x86_64/brake_rm
+[uid=0 gid=0 perms=0755] atp/atp=@REPO@/build/x86_64/atp
+[uid=0 gid=0 perms=0444] atp/scenarios/santiago.trk=@REPO@/scenarios/santiago.trk

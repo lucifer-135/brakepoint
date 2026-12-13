@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/dispatch.h>
 #include <sys/neutrino.h>
+#include <sys/trace.h>
 #include <unistd.h>
 
 #include "atp_core.h"
@@ -21,6 +22,10 @@
 
 #define ATP_PRIO 50
 #define LATE_NS (ATP_PERIOD_NS + ATP_PERIOD_NS / 2)
+/* User trace events, visible in a kernel trace (tools/trace.sh):
+ * 100 = cycle start (cycle number), 101 = cycle end (compute time in us). */
+#define TRACE_CYCLE_START 100
+#define TRACE_CYCLE_END 101
 
 typedef union {
     struct _pulse pulse;
@@ -93,6 +98,7 @@ static void report_changes(const atp_output_t *out)
 static void run_cycle(void)
 {
     uint64_t t0 = rt_now_ns();
+    TraceEvent(_NTO_TRACE_INSERTSUSEREVENT, TRACE_CYCLE_START, (int)(st.cycles + 1), 0);
     if (last_cycle_ns != 0 && t0 - last_cycle_ns > LATE_NS) {
         atp_core_note_missed_cycle(&core);
         st.missed_cycles++;
@@ -140,6 +146,7 @@ static void run_cycle(void)
         st.max_compute_us = st.last_compute_us;
     }
     status_publish(shm, &st);
+    TraceEvent(_NTO_TRACE_INSERTSUSEREVENT, TRACE_CYCLE_END, (int)st.last_compute_us, 0);
 }
 
 static void on_driver(int rcvid, const driver_msg_t *m)
