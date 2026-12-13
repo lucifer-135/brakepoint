@@ -15,7 +15,7 @@ TARGET_CFLAGS := -Vgcc_ntox86_64 -std=gnu11 -O2 -Wall -Wextra -Werror -Icommon
 PROGRAMS      := $(notdir $(wildcard src/*))
 TARGET_BINS   := $(addprefix build/x86_64/,$(PROGRAMS))
 
-.PHONY: host-test target dataset clean
+.PHONY: host-test target dataset model clean
 .SECONDEXPANSION:
 
 host-test: $(HOST_TESTS)
@@ -31,12 +31,17 @@ build/x86_64/%: $$(wildcard src/%/*.c) $(COMMON_SRC) $(COMMON_HDR)
 	@mkdir -p build/x86_64
 	$(QCC) $(TARGET_CFLAGS) -o $@ $(wildcard src/$*/*.c) $(COMMON_SRC) -lm -lsocket
 
-build/host/gen_dataset: tools/gen_dataset.c $(COMMON_SRC) $(COMMON_HDR)
+# The generator needs only the sensor model and the features, so it can be
+# built before weights.h exists.
+build/host/gen_dataset: tools/gen_dataset.c common/odo_features.c common/sensor.c common/odo_features.h common/sensor.h
 	@mkdir -p build/host
-	$(HOST_CC) $(HOST_CFLAGS) -o $@ $< $(COMMON_SRC) -lm
+	$(HOST_CC) $(HOST_CFLAGS) -o $@ $< common/odo_features.c common/sensor.c -lm
 
 dataset: build/host/gen_dataset
 	./build/host/gen_dataset > build/dataset.csv
+
+model: dataset
+	python3 tools/train_mlp.py build/dataset.csv
 
 clean:
 	rm -rf build
