@@ -70,6 +70,14 @@ target_sup_t supervise_target(const atp_params_t *p, double v_true, double dist_
     } else {
         s.level = LVL_NORMAL;
     }
+    /* As in ETCS, a target's limits never fall below the ceiling limits of
+     * the target speed itself: a train just above the target speed, close
+     * to it, gets the ceiling margins (+4/+5.5/+7.5 km/h), not a brake
+     * command driven by the reaction-time distance. */
+    sup_level_t cap = supervise_ceiling(v_true, v_target);
+    if (s.level > cap) {
+        s.level = cap;
+    }
     return s;
 }
 

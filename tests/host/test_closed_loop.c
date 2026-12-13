@@ -13,6 +13,7 @@ typedef struct {
     double speed_at_curve_kmh; /* speed when the front reaches 4000 m, -1 if never */
     double first_intervention_m; /* -1 if none */
     double stop_m;
+    int eb_latched; /* supervisor ended the run with the emergency brake latched */
 } run_result_t;
 
 static run_result_t run_santiago(atp_mode_t mode, double ai_k)
@@ -29,7 +30,7 @@ static run_result_t run_santiago(atp_mode_t mode, double ai_k)
     train_init(&train, &trk);
 
     brake_level_t applied = BRAKE_NONE;
-    for (int i = 1; i <= 12000 && !train.derailed; i++) {
+    for (int i = 1; i <= 30000 && !train.derailed; i++) {
         uint64_t now = (uint64_t)i * ATP_PERIOD_NS;
         sensor_reading_t r;
         int have = sensor_sample(&sens, train.v_mps, train.a_mps2, DT, SF_NONE, &r);
@@ -53,6 +54,7 @@ static run_result_t run_santiago(atp_mode_t mode, double ai_k)
     res.derailed = train.derailed;
     res.derail_kmh = train.derail_speed_mps * 3.6;
     res.stop_m = train.pos_m;
+    res.eb_latched = core.latched;
     return res;
 }
 
@@ -70,6 +72,10 @@ static void test_santiago_supervised_safe(void)
     CHECK(r.derailed == 0);
     CHECK(r.speed_at_curve_kmh <= 80.0 + 7.5);
     CHECK(r.first_intervention_m > 0.0 && r.first_intervention_m < 2400.0);
+    /* Service braking is enough: the train runs through the curve and the
+     * driver stops it before the end of the line, with no emergency brake. */
+    CHECK(r.eb_latched == 0);
+    CHECK(r.stop_m > 4400.0 && r.stop_m < 6000.0);
     printf("  supervised: first intervention at %.0f m, %.0f km/h at the curve, stopped at %.0f m\n",
            r.first_intervention_m, r.speed_at_curve_kmh, r.stop_m);
 }

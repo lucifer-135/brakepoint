@@ -25,20 +25,27 @@ static double lowest_limit_ahead(const track_t *trk, double pos_m, double ahead_
 
 int driver_wants_brake(const track_t *trk, const train_t *t)
 {
-    return t->pos_m >= trk->driver.brake_at_m &&
-           t->v_mps > lowest_limit_ahead(trk, t->pos_m, 1000.0);
+    if (t->pos_m < trk->driver.brake_at_m) {
+        return 0;
+    }
+    /* Stop at the end of the line, planning with a gentle deceleration. */
+    double to_end = trk->end_m - t->pos_m;
+    if (to_end <= t->v_mps * t->v_mps / (2.0 * DRIVER_PLAN_DECEL) + DRIVER_STOP_MARGIN_M) {
+        return 1;
+    }
+    return t->v_mps > lowest_limit_ahead(trk, t->pos_m, 1000.0) - DRIVER_MARGIN_MPS;
 }
 
 /* Before the braking point the driver holds the cruise speed regardless of
  * the line limit (the human error in the scenario); after it, the driver
- * respects the segment limit. */
+ * keeps 5 km/h under the segment limit. */
 static double driver_target(const track_t *trk, const train_t *t)
 {
     if (t->pos_m < trk->driver.brake_at_m) {
         return trk->driver.cruise_mps;
     }
     const segment_t *s = track_segment_at(trk, t->pos_m);
-    double limit = s != NULL ? s->limit_mps : 0.0;
+    double limit = s != NULL ? s->limit_mps - DRIVER_MARGIN_MPS : 0.0;
     return limit < trk->driver.cruise_mps ? limit : trk->driver.cruise_mps;
 }
 

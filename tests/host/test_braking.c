@@ -78,6 +78,20 @@ static void test_gradient(void)
     CHECK_NEAR(a_safe_at(0.7, 10.0), 0.7981, 1e-4);
 }
 
+static void test_target_limits_capped_at_target_ceiling(void)
+{
+    atp_params_t p = atp_params_default();
+    /* 81 km/h worst case 50 m before an 80 km/h target: over the target
+     * speed but inside its ceiling margins (same rule as test_ceiling:
+     * below +4 km/h is NORMAL), so no warning and no brake. */
+    target_sup_t s = supervise_target(&p, 81.0 / 3.6, 50.0, 80.0 / 3.6, 0.7);
+    CHECK(s.level == LVL_NORMAL);
+    s = supervise_target(&p, 86.0 / 3.6, 50.0, 80.0 / 3.6, 0.7);
+    CHECK(s.level == LVL_SBI);
+    s = supervise_target(&p, 88.0 / 3.6, 50.0, 80.0 / 3.6, 0.7);
+    CHECK(s.level == LVL_EBI);
+}
+
 int main(void)
 {
     RUN(test_santiago_ebi_distance);
@@ -88,5 +102,6 @@ int main(void)
     RUN(test_permitted_speed_at_target_is_target);
     RUN(test_ceiling);
     RUN(test_gradient);
+    RUN(test_target_limits_capped_at_target_ceiling);
     return CHECK_DONE();
 }
