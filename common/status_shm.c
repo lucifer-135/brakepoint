@@ -95,3 +95,25 @@ int sim_snapshot(const sim_status_t *s, sim_status_t *dst)
 {
     return seq_read(&s->gen, dst, s, sizeof(*s));
 }
+
+int launcher_shm_create(launcher_status_t **out)
+{
+    *out = shm_map(LAUNCHER_SHM_NAME, sizeof(launcher_status_t), 1);
+    return *out != NULL ? 0 : -1;
+}
+
+int launcher_shm_open_ro(const launcher_status_t **out)
+{
+    *out = shm_map(LAUNCHER_SHM_NAME, sizeof(launcher_status_t), 0);
+    return *out != NULL ? 0 : -1;
+}
+
+void launcher_publish(launcher_status_t *s, const launcher_status_t *src)
+{
+    seq_write(&s->gen, s, src, sizeof(*s));
+}
+
+int launcher_snapshot(const launcher_status_t *s, launcher_status_t *dst)
+{
+    return seq_read(&s->gen, dst, s, sizeof(*s));
+}

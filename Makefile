@@ -11,7 +11,10 @@ HOST_CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -Icommon -It
 HOST_TESTS  := $(patsubst tests/host/%.c,build/host/%,$(wildcard tests/host/test_*.c))
 
 QCC           ?= qcc
-TARGET_CFLAGS := -Vgcc_ntox86_64 -std=gnu11 -O2 -Wall -Wextra -Werror -Icommon
+TARGET_CFLAGS := -Vgcc_ntox86_64 -std=gnu11 -O2 -Wall -Wextra -Werror -Icommon -Iqnx
+# QNX-only helpers and message definitions, linked into every target program.
+QNX_SRC       := $(wildcard qnx/*.c)
+QNX_HDR       := $(wildcard qnx/*.h)
 PROGRAMS      := $(notdir $(wildcard src/*))
 TARGET_BINS   := $(addprefix build/x86_64/,$(PROGRAMS))
 
@@ -27,9 +30,9 @@ build/host/test_%: tests/host/test_%.c $(COMMON_SRC) $(COMMON_HDR) $(wildcard te
 
 target: $(TARGET_BINS)
 
-build/x86_64/%: $$(wildcard src/%/*.c) $(COMMON_SRC) $(COMMON_HDR)
+build/x86_64/%: $$(wildcard src/%/*.c) $(COMMON_SRC) $(COMMON_HDR) $(QNX_SRC) $(QNX_HDR)
 	@mkdir -p build/x86_64
-	$(QCC) $(TARGET_CFLAGS) -o $@ $(wildcard src/$*/*.c) $(COMMON_SRC) -lm -lsocket
+	$(QCC) $(TARGET_CFLAGS) -o $@ $(wildcard src/$*/*.c) $(COMMON_SRC) $(QNX_SRC) -lm -lsocket
 
 # The generator needs only the sensor model and the features, so it can be
 # built before weights.h exists.
