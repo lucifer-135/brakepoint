@@ -4,6 +4,9 @@
 #                   before 2400 m and the train does not derail.
 #   deadman         atp stopped with SIGSTOP: the brake stage latches the
 #                   emergency brake within 100 ms.
+#   launcher_restart     dmi killed: the launcher restarts it within 1 s.
+#   guard_relax          advisor asks to narrow the margin: atp refuses.
+#   brake_write_refused  uid 1000 (and dmi) cannot open /dev/brake for writing.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -56,9 +59,47 @@ else
     fail=1
 fi
 
-vm "for p in train_sim atp brake_rm; do slay -f -Q \$p; done; true"
+# Whole system under the launcher: train_sim, advisor and dmi (as uid 1000).
+vm "for p in launcher advisor dmi train_sim atp brake_rm; do slay -f -Q \$p; done; cd $D || exit 1
+nohup ./brake_rm -u 0 > /tmp/atp_brake_rm.log 2>&1 < /dev/null &
+sleep 0.5
+nohup ./atp -t scenarios/santiago.trk -m supervised > /tmp/atp_atp.log 2>&1 < /dev/null &
+sleep 0.5
+nohup ./launcher -d $D -t scenarios/santiago.trk > /tmp/atp_launcher.log 2>&1 < /dev/null &
+sleep 2; echo started"
+
+out=$(vm "slay -f -Q dmi; sleep 1; grep 'restart dmi' /tmp/atp_launcher.log")
+if echo "$out" | grep -q 'restart dmi 1'; then
+    echo "PASS launcher_restart (dmi killed, restarted within 1 s)"
+else
+    echo "FAIL launcher_restart"
+    echo "$out"
+    fail=1
+fi
+
+status=$(vm "$D/atpctl ai relax; sleep 1; $D/atpctl status; $D/atpctl ai clean")
+relax=$(echo "$status" | tr ' ' '\n' | grep '^relax_blocked=' | cut -d= -f2)
+if [ -n "$relax" ] && [ "$relax" -gt 0 ] && echo "$status" | grep -q 'e_final=0.0258'; then
+    echo "PASS guard_relax (${relax} requests to narrow the margin refused, margin unchanged)"
+else
+    echo "FAIL guard_relax"
+    echo "$status"
+    fail=1
+fi
+
+out=$(vm "on -u 1000:1000 $D/atpctl brake-write 0 2>&1; grep 'write access' /tmp/atp_launcher.log")
+if echo "$out" | grep -q 'open /dev/brake for writing: Operation not permitted' &&
+    echo "$out" | grep -q 'uid 1000, write access to /dev/brake: Operation not permitted'; then
+    echo "PASS brake_write_refused (uid 1000 and dmi get EPERM)"
+else
+    echo "FAIL brake_write_refused"
+    echo "$out"
+    fail=1
+fi
+
+vm "for p in launcher advisor dmi train_sim atp brake_rm; do slay -f -Q \$p; done; true"
 if [ "$fail" != 0 ]; then
     echo "--- target logs ---"
-    vm "tail -n 20 /tmp/atp_brake_rm.log /tmp/atp_atp.log /tmp/atp_train_sim.log"
+    vm "tail -n 20 /tmp/atp_brake_rm.log /tmp/atp_atp.log /tmp/atp_train_sim.log /tmp/atp_launcher.log"
 fi
 exit "$fail"
