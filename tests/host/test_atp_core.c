@@ -1,6 +1,8 @@
 #include "atp_core.h"
 #include "check.h"
 
+#include <math.h>
+
 #define KMH(v) ((v) / 3.6)
 #define MS(x) ((uint64_t)(x) * 1000000ull)
 
@@ -217,8 +219,98 @@ static void test_ai_widening_moves_intervention_earlier(void)
     CHECK(widened.level >= LVL_SBI);
 }
 
+static void test_restart_rejected_while_moving(void)
+{
+    atp_core_t c;
+    setup(&c, MODE_SUPERVISED);
+    /* Mid-run: sample 4000 of the run, emergency brake latched at speed. */
+    sensor_reading_t r = reading(4000, MS(1000), KMH(195), KMH(195), 2000.0);
+    atp_output_t o = step(&c, &r, MS(1000));
+    CHECK(o.latched == 1);
+    CHECK(atp_core_request_restart(&c, MODE_LEGACY) == -1);
+    CHECK(c.latched == 1);
+    CHECK(c.mode == MODE_SUPERVISED);
+}
+
+static void test_restart_accepted_for_new_simulator_run(void)
+{
+    atp_core_t c;
+    setup(&c, MODE_SUPERVISED);
+    sensor_reading_t r = reading(4000, MS(1000), KMH(150), KMH(150), 2500.0);
+    step(&c, &r, MS(1000));
+    /* The simulator restarted its run: sequence 1, back at the start of
+     * the line at the scenario's start speed. */
+    r = reading(1, MS(1010), KMH(195), KMH(195), 0.0);
+    atp_output_t o = step(&c, &r, MS(1010));
+    CHECK(o.latched == 1);
+    CHECK(atp_core_request_restart(&c, MODE_SUPERVISED) == 0);
+    CHECK(c.latched == 0);
+}
+
+static void test_restart_accepted_at_standstill(void)
+{
+    atp_core_t c;
+    setup(&c, MODE_SUPERVISED);
+    sensor_reading_t r = reading(5, MS(1000), 0.0, 0.0, 100.0);
+    step(&c, &r, MS(1000));
+    /* A restarted simulator starts its sequence again, which latches a
+     * sequence fault; the new run must clear it. */
+    r = reading(1, MS(1010), 0.0, 0.0, 0.0);
+    atp_output_t o = step(&c, &r, MS(1010));
+    CHECK(o.latched == 1);
+    CHECK(atp_core_request_restart(&c, MODE_LEGACY) == 0);
+    CHECK(c.latched == 0);
+    CHECK(c.mode == MODE_LEGACY);
+    CHECK(c.have_reading == 0);
+}
+
+static void test_restart_rejected_before_first_sample(void)
+{
+    atp_core_t c;
+    setup(&c, MODE_SUPERVISED);
+    CHECK(atp_core_request_restart(&c, MODE_LEGACY) == -1);
+    CHECK(c.mode == MODE_SUPERVISED);
+}
+
+static void test_nan_radar_brakes(void)
+{
+    atp_core_t c;
+    setup(&c, MODE_SUPERVISED);
+    sensor_reading_t r = reading(1, MS(1000), KMH(100), NAN, 100.0);
+    atp_output_t o = step(&c, &r, MS(1000));
+    CHECK((o.latched_faults & FAULT_DISAGREE) != 0);
+    CHECK(o.brake == BRAKE_EMERGENCY);
+}
+
+static void test_negative_tacho_brakes(void)
+{
+    atp_core_t c;
+    setup(&c, MODE_SUPERVISED);
+    sensor_reading_t r = reading(1, MS(1000), -1.0, 0.0, 100.0);
+    atp_output_t o = step(&c, &r, MS(1000));
+    CHECK((o.latched_faults & FAULT_DISAGREE) != 0);
+    CHECK(o.brake == BRAKE_EMERGENCY);
+}
+
+static void test_nan_odo_brakes(void)
+{
+    atp_core_t c;
+    setup(&c, MODE_SUPERVISED);
+    sensor_reading_t r = reading(1, MS(1000), KMH(100), KMH(100), NAN);
+    atp_output_t o = step(&c, &r, MS(1000));
+    CHECK((o.latched_faults & FAULT_SEQ) != 0);
+    CHECK(o.brake == BRAKE_EMERGENCY);
+}
+
 int main(void)
 {
+    RUN(test_restart_rejected_while_moving);
+    RUN(test_restart_accepted_for_new_simulator_run);
+    RUN(test_restart_accepted_at_standstill);
+    RUN(test_restart_rejected_before_first_sample);
+    RUN(test_nan_radar_brakes);
+    RUN(test_negative_tacho_brakes);
+    RUN(test_nan_odo_brakes);
     RUN(test_normal_cruise_no_brake);
     RUN(test_no_data_yet_brakes_unlatched);
     RUN(test_supervised_brakes_before_curve);

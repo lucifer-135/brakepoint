@@ -80,8 +80,42 @@ static void test_segment_at(void)
     CHECK(track_segment_at(&t, 6500.0) == NULL);
 }
 
+static void test_track_accepts_minimal(void)
+{
+    track_t t;
+    CHECK(track_load(write_temp("seg 0 1000 80 -10 0\nbalise 200 80\nbalise 500 80\nend 1000\n"), &t) == 0);
+}
+
+static void test_track_rejects_nonfinite(void)
+{
+    track_t t;
+    CHECK(track_load(write_temp("seg 0 1000 80 nan 0\nend 1000\n"), &t) == -1);
+    CHECK(track_load(write_temp("seg 0 1000 inf 0 0\nend 1000\n"), &t) == -1);
+    CHECK(track_load(write_temp("seg 0 1000 80 0 0\nbalise nan 80\nend 1000\n"), &t) == -1);
+}
+
+static void test_track_rejects_out_of_range(void)
+{
+    track_t t;
+    /* A downhill this steep leaves no safe deceleration at 0.7 m/s^2. */
+    CHECK(track_load(write_temp("seg 0 1000 80 -75 0\nend 1000\n"), &t) == -1);
+    CHECK(track_load(write_temp("seg 0 1000 600 0 0\nend 1000\n"), &t) == -1);
+    CHECK(track_load(write_temp("seg 0 1000 80 0 0\nbalise 500 0\nend 1000\n"), &t) == -1);
+}
+
+static void test_track_rejects_bad_balises(void)
+{
+    track_t t;
+    CHECK(track_load(write_temp("seg 0 1000 80 0 0\nbalise 500 80\nbalise 200 80\nend 1000\n"), &t) == -1);
+    CHECK(track_load(write_temp("seg 0 1000 80 0 0\nbalise 2000 80\nend 1000\n"), &t) == -1);
+}
+
 int main(void)
 {
+    RUN(test_track_accepts_minimal);
+    RUN(test_track_rejects_nonfinite);
+    RUN(test_track_rejects_out_of_range);
+    RUN(test_track_rejects_bad_balises);
     RUN(test_track_loads_santiago);
     RUN(test_track_rejects_missing_file);
     RUN(test_track_rejects_gap);

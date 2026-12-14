@@ -45,6 +45,15 @@ target_sup_t supervise_target(const atp_params_t *p, double v_true, double dist_
                               double v_target, double a_safe)
 {
     target_sup_t s;
+    if (!(a_safe > 0.0)) {
+        /* Without a positive safe deceleration no braking curve exists, so
+         * the target cannot be supervised. The track loader rejects such
+         * gradients; this is the last line of defence. */
+        s.d_ebi = s.d_sbi = s.d_w = s.d_p = s.d_i = INFINITY;
+        s.v_permitted = 0.0;
+        s.level = LVL_EBI;
+        return s;
+    }
     double d_brake = braking_distance(v_true, v_target, a_safe);
     double base = d_brake + v_true * p->t_be;
 

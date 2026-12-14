@@ -18,12 +18,13 @@
 #define ATP_DISAGREE_CYCLES 5
 #define ATP_MAX_MISSED 3
 #define ATP_HORIZON_M 8000.0
+#define ATP_NEW_RUN_MAX_SEQ 50u /* the first 0.5 s of a simulator run */
 
 /* Fault flags. Any of them latches the emergency brake. */
 #define FAULT_STALE 1u     /* no fresh sensor sample within 50 ms */
-#define FAULT_DISAGREE 2u  /* tachometer and radar disagree */
+#define FAULT_DISAGREE 2u  /* tachometer and radar disagree, or one reads an invalid speed */
 #define FAULT_DEADLINE 4u  /* the supervisor itself ran late */
-#define FAULT_SEQ 8u       /* sample sequence or odometer went backwards */
+#define FAULT_SEQ 8u       /* sample sequence or odometer went backwards, or odometer invalid */
 #define FAULT_TRACK_END 16u
 
 typedef struct {
@@ -70,5 +71,13 @@ void atp_core_note_cycle_ok(atp_core_t *c);
 
 /* Driver reset after an emergency brake: accepted only at standstill. */
 int atp_core_request_reset(atp_core_t *c, double v_mps);
+
+/* A new simulated run in the given mode: forgets the previous run's samples
+ * and clears every latch. Accepted only when the newest sample shows the
+ * train at standstill, or shows that the simulator itself began a new run
+ * (sequence number within the first ATP_NEW_RUN_MAX_SEQ samples). A command
+ * on its own therefore cannot release the brake of a moving train.
+ * Returns 0, or -1 when refused. */
+int atp_core_request_restart(atp_core_t *c, atp_mode_t mode);
 
 #endif

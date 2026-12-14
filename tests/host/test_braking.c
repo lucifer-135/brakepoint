@@ -78,6 +78,15 @@ static void test_gradient(void)
     CHECK_NEAR(a_safe_at(0.7, 10.0), 0.7981, 1e-4);
 }
 
+static void test_no_safe_deceleration_is_ebi(void)
+{
+    atp_params_t p = atp_params_default();
+    /* Without a positive safe deceleration no braking curve exists, so a
+     * target ahead cannot be supervised: the only safe answer is EBI. */
+    CHECK(supervise_target(&p, 100.0 / 3.6, 3000.0, 80.0 / 3.6, 0.0).level == LVL_EBI);
+    CHECK(supervise_target(&p, 100.0 / 3.6, 3000.0, 80.0 / 3.6, -0.1).level == LVL_EBI);
+}
+
 static void test_target_limits_capped_at_target_ceiling(void)
 {
     atp_params_t p = atp_params_default();
@@ -103,5 +112,6 @@ int main(void)
     RUN(test_ceiling);
     RUN(test_gradient);
     RUN(test_target_limits_capped_at_target_ceiling);
+    RUN(test_no_safe_deceleration_is_ebi);
     return CHECK_DONE();
 }

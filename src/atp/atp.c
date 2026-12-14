@@ -149,6 +149,25 @@ static void run_cycle(void)
     TraceEvent(_NTO_TRACE_INSERTSUSEREVENT, TRACE_CYCLE_END, (int)st.last_compute_us, 0);
 }
 
+/* The full size of each message type atp accepts. */
+static size_t msg_size(uint16_t type)
+{
+    switch (type) {
+    case ATP_MSG_SENSOR:
+        return sizeof(sensor_msg_t);
+    case ATP_MSG_GET_WINDOW:
+        return sizeof(get_window_msg_t);
+    case ATP_MSG_ADVICE:
+        return sizeof(advice_msg_t);
+    case ATP_MSG_DRIVER:
+        return sizeof(driver_msg_t);
+    case ATP_MSG_CTRL:
+        return sizeof(ctrl_msg_t);
+    default:
+        return sizeof(uint16_t);
+    }
+}
+
 static void on_driver(int rcvid, const driver_msg_t *m)
 {
     if (m->cmd != DRV_RESET) {
@@ -185,8 +204,14 @@ static void on_ctrl(int rcvid, const ctrl_msg_t *m)
         MsgReply(rcvid, EOK, NULL, 0);
     } else if (m->what == CTRL_RESTART && (m->value == MODE_SUPERVISED || m->value == MODE_LEGACY)) {
         /* A new simulated run: forget the previous run's samples and faults
-         * (its sequence numbers would otherwise read as going backwards). */
-        atp_core_init(&core, &track, (atp_mode_t)m->value, atp_params_default());
+         * (its sequence numbers would otherwise read as going backwards).
+         * The core accepts it only when the newest sample shows standstill
+         * or the simulator's own new run, so whichever process sends this
+         * cannot release the brake of a moving train. */
+        if (atp_core_request_restart(&core, (atp_mode_t)m->value) != 0) {
+            MsgError(rcvid, EBUSY);
+            return;
+        }
         window_n = 0;
         window_head = 0;
         have_new = 0;
@@ -267,7 +292,8 @@ int main(int argc, char **argv)
 
     for (;;) {
         atp_rx_t rx;
-        int rcvid = MsgReceive(att->chid, &rx, sizeof(rx), NULL);
+        struct _msg_info info;
+        int rcvid = MsgReceive(att->chid, &rx, sizeof(rx), &info);
         if (rcvid == -1) {
             continue;
         }
@@ -279,7 +305,16 @@ int main(int argc, char **argv)
             }
             continue;
         }
+        /* A short message would leave the rest of rx as stale stack bytes. */
+        if (info.msglen < (ssize_t)sizeof(rx.type)) {
+            MsgError(rcvid, EBADMSG);
+            continue;
+        }
         if (rt_answer_io(rcvid, rx.type)) {
+            continue;
+        }
+        if (info.msglen < (ssize_t)msg_size(rx.type)) {
+            MsgError(rcvid, EBADMSG);
             continue;
         }
         switch (rx.type) {

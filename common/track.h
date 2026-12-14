@@ -5,6 +5,12 @@
 
 #define TRACK_MAX_SEG 32
 #define TRACK_MAX_BAL 16
+/* Speed limits above this are typing errors, not railways. */
+#define TRACK_MAX_LIMIT_KMH 500.0
+/* The steepest high-speed lines reach about 40 per mille. At -40 the 0.7 m/s^2
+ * safe deceleration still leaves about 0.31 m/s^2; much steeper and no
+ * braking curve exists. */
+#define TRACK_MAX_GRADIENT_PERMILLE 40.0
 
 typedef struct {
     double start_m;

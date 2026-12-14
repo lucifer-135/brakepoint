@@ -2,6 +2,7 @@
 #include <string.h>
 #include <sys/dispatch.h>
 #include <sys/neutrino.h>
+#include <unistd.h>
 
 #include "atp_msg.h"
 #include "ctl.h"
@@ -33,8 +34,18 @@ int ctl_restart(atp_mode_t mode)
     if (err != 0) {
         return err;
     }
+    /* atp accepts the new run only after its next cycle has seen the
+     * restarted simulator's first sample, so a refusal (EBUSY) right after
+     * the simulator restart is expected: retry for up to 0.5 s. */
     ctrl_msg_t am = {.type = ATP_MSG_CTRL, .what = CTRL_RESTART, .value = mode};
-    return send_to(ATP_NAME, &am, sizeof(am));
+    for (int attempt = 0; attempt < 50; attempt++) {
+        err = send_to(ATP_NAME, &am, sizeof(am));
+        if (err != EBUSY) {
+            break;
+        }
+        usleep(10000);
+    }
+    return err;
 }
 
 int ctl_fault(const char *name)

@@ -36,6 +36,28 @@ int atp_core_request_reset(atp_core_t *c, double v_mps)
     return 0;
 }
 
+int atp_core_request_restart(atp_core_t *c, atp_mode_t mode)
+{
+    if (!c->have_reading) {
+        return -1;
+    }
+    /* Written so that a NaN speed reads as moving. */
+    int standstill = c->last.tacho_mps < STANDSTILL_MPS && c->last.radar_mps < STANDSTILL_MPS;
+    int new_run = c->last.seq <= ATP_NEW_RUN_MAX_SEQ;
+    if (!standstill && !new_run) {
+        return -1;
+    }
+    atp_core_init(c, c->track, mode, c->p);
+    return 0;
+}
+
+/* NaN compares false, so a broken channel would slip past the disagreement
+ * and sequence checks below; a speed sensor never reads below zero. */
+static int speed_valid(double v_mps)
+{
+    return isfinite(v_mps) && v_mps >= 0.0;
+}
+
 static uint32_t check_inputs(atp_core_t *c, const sensor_reading_t *r, int have_new, uint64_t now_ns)
 {
     uint32_t faults = 0;
@@ -51,6 +73,12 @@ static uint32_t check_inputs(atp_core_t *c, const sensor_reading_t *r, int have_
     c->last_step_ns = now_ns;
 
     if (have_new) {
+        if (!speed_valid(r->tacho_mps) || !speed_valid(r->radar_mps)) {
+            faults |= FAULT_DISAGREE;
+        }
+        if (!isfinite(r->odo_m)) {
+            faults |= FAULT_SEQ;
+        }
         if (c->have_reading && (r->seq <= c->last.seq || r->odo_m < c->last.odo_m - 0.01)) {
             faults |= FAULT_SEQ;
         }
