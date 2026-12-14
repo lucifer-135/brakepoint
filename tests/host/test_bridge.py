@@ -1,4 +1,4 @@
-"""Tests for the static routes of dashboard/bridge.py (no VM needed)."""
+"""Tests for the routes of dashboard/bridge.py (no VM needed)."""
 
 import sys
 import threading
@@ -53,6 +53,26 @@ class StaticRoutes(unittest.TestCase):
         self.assert_not_found("/fonts/../bridge.py")
         self.assert_not_found("/fonts/%2e%2e/bridge.py")
         self.assert_not_found("/fonts/..%2fbridge.woff2")
+
+    def post_command(self, origin):
+        headers = {"Content-Type": "application/json"}
+        if origin is not None:
+            headers["Origin"] = origin
+        req = urllib.request.Request(self.base + "/cmd", data=b'{"cmd":"reset"}', headers=headers)
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=5)
+        return ctx.exception.code
+
+    def test_command_from_another_site_is_refused(self):
+        # Any page open in the browser could otherwise post driver commands.
+        self.assertEqual(self.post_command("http://example.com"), 403)
+
+    def test_command_from_the_dashboard_is_accepted(self):
+        # Not connected to a VM in this test, so an accepted command gets 503.
+        port = self.server.server_address[1]
+        self.assertEqual(self.post_command(f"http://localhost:{port}"), 503)
+        self.assertEqual(self.post_command(f"http://127.0.0.1:{port}"), 503)
+        self.assertEqual(self.post_command(None), 503)
 
 
 if __name__ == "__main__":

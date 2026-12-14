@@ -177,6 +177,14 @@ def make_handler(hub):
             if self.path != "/cmd":
                 self.send_error(404)
                 return
+            # Browsers send Origin with every POST. Without this check, any
+            # web page open in the same browser could post driver commands
+            # to localhost. Clients that are not browsers send no Origin.
+            port = self.server.server_address[1]
+            origin = self.headers.get("Origin")
+            if origin is not None and origin not in (f"http://localhost:{port}", f"http://127.0.0.1:{port}"):
+                self.send_error(403, "commands are accepted only from the dashboard page")
+                return
             length = int(self.headers.get("Content-Length", "0"))
             try:
                 msg = json.loads(self.rfile.read(min(length, 1024)))
