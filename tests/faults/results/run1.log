@@ -1,0 +1,18 @@
+PASS F1 Santiago legacy: derails at 181 km/h
+PASS F2 Santiago supervised: first brake at 1905 m, no derailment
+PASS F3 atp killed: emergency brake latched after 54 ms
+PASS F4 atp stopped: emergency brake after 55 ms, deadline fault on resume
+PASS F5 dmi killed: restarted, brake unaffected
+PASS F6 advisor killed: restarted, supervisor unaffected
+PASS F7 sensors silent: stale-data fault, emergency brake
+PASS F8 tachometer stuck: AI widened margin (k=3.00), disagreement brake
+PASS F9 AI relax and NaN: 100 relax and 113 invalid requests refused, 0 applied
+PASS F10 uid 1000 write to /dev/brake: refused
+FAIL F11 two CPU hogs at priority 10 for 10 s: missed cycles 0 -> 1
+    mode=supervised cycles=1500 missed_cycles=1 max_compute_us=263
+    pos_m=785.2 v_kmh=195.2 v_permitted_kmh=200.0 level=0 brake=0 latched=0 faults=0x00
+    target_kmh=200.0 dist_to_target_m=0 first_brake_m=-1
+    ai_enabled=1 ai_k=1.00 e_final=0.0258 guard_applied=1430 relax_blocked=0 invalid=0 stale=0 model=eea87f7b
+    restarts_advisor=0 restarts_dmi=0
+    sim_pos_m=784.9 sim_v_kmh=195.0 derailed=0 derail_kmh=0 sim_fault=none
+10 of 11 passed
