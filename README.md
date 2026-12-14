@@ -1,6 +1,6 @@
-# Onboard train protection supervisor on QNX 8.0
+# Brakepoint: an onboard train protection supervisor on QNX 8.0
 
-This project is an onboard Automatic Train Protection (ATP) supervisor
+Brakepoint is an onboard Automatic Train Protection (ATP) supervisor
 written in C for QNX SDP 8.0. It runs on a QEMU x86_64 guest, replays the
 approach to the 2013 Santiago de Compostela derailment, and brakes the
 simulated train before the curve. When one of its own processes fails, the
