@@ -69,8 +69,10 @@ The video timestamps will be filled in when the video is published.
 
 Six QNX processes run on the guest. Two of them form the safety path:
 `brake_rm`, which owns the brake, and `atp`, the supervisor. The train
-simulator, the AI advisor, the display server and the launcher can crash or
-misbehave without stopping the brake from working.
+simulator, the AI advisor, the display server and the launcher can crash
+without stopping the brake from working. No command message on its own can
+release the brake of a moving train: a driver reset needs the sensors to
+show standstill, and a new run needs the simulator itself to have restarted.
 
 ```mermaid
 flowchart LR
@@ -196,39 +198,44 @@ not measurements of QNX performance.
 
 ### Fault matrix
 
-The fault matrix ran four times on 14 December 2026. Runs 1 and 2 used the
+The fault matrix ran five times on 14 December 2026. Runs 1 and 2 used the
 image without a security policy. Run 3 used the image that records a
-security policy. Run 4 used the final programs on the image without a
-policy. The raw output is in [tests/faults/results/](tests/faults/results/).
+security policy. Run 4 used the programs after the security policy work,
+and run 5 the programs after the final code review fixes, both on the image
+without a policy. The raw output is in
+[tests/faults/results/](tests/faults/results/).
 
 | ID | Fault | Result |
 |----|-------|--------|
-| F1 | Santiago approach in legacy mode | Pass in 4 of 4 runs. The train derails in the curve at 181 km/h. |
-| F2 | Santiago approach in supervised mode | Pass in 4 of 4 runs. The first brake comes at 1,904 to 1,905 m, and the train does not derail. |
-| F3 | `atp` killed with SIGKILL | Pass in 4 of 4 runs. `brake_rm` latched the emergency brake 54 to 55 ms after the last command. |
-| F4 | `atp` stopped with SIGSTOP | Pass in 4 of 4 runs. The emergency brake latched after 53 to 57 ms; on resume, `atp` latched a deadline fault. |
-| F5 | `dmi` killed | Pass in 4 of 4 runs. The launcher restarted it, and the brake did not change. |
-| F6 | `advisor` killed | Pass in 4 of 4 runs. The launcher restarted it, and the supervisor kept running without faults. |
-| F7 | Sensors go silent | Pass in 4 of 4 runs. `atp` latched a stale-data fault and the emergency brake. |
-| F8 | Tachometer stuck while braking | Pass in 4 of 4 runs. The advisor widened the margin (k = 3.00), and the disagreement check latched the emergency brake. |
-| F9 | AI asks to relax the margin, then sends NaN | Pass in 4 of 4 runs. 100 to 105 relax requests and 111 to 113 invalid values were refused; none was applied. |
-| F10 | uid 1000 opens `/dev/brake` for writing | Pass in 4 of 4 runs. The open was refused with "Operation not permitted". |
-| F11 | Two CPU-bound processes at priority 10 for 10 s | Fail in run 1 (missed cycles 0 to 1); pass in runs 2, 3 and 4 (0 to 0). See below. |
+| F1 | Santiago approach in legacy mode | Pass in 5 of 5 runs. The train derails in the curve at 181 km/h. |
+| F2 | Santiago approach in supervised mode | Pass in 5 of 5 runs. The first brake comes at 1,904 to 1,905 m, and the train does not derail. |
+| F3 | `atp` killed with SIGKILL | Pass in 5 of 5 runs. `brake_rm` latched the emergency brake 54 to 55 ms after the last command. |
+| F4 | `atp` stopped with SIGSTOP | Pass in 5 of 5 runs. The emergency brake latched after 53 to 57 ms; on resume, `atp` latched a deadline fault. |
+| F5 | `dmi` killed | Pass in 5 of 5 runs. The launcher restarted it, and the brake did not change. |
+| F6 | `advisor` killed | Pass in 5 of 5 runs. The launcher restarted it, and the supervisor kept running without faults. |
+| F7 | Sensors go silent | Pass in 5 of 5 runs. `atp` latched a stale-data fault and the emergency brake. |
+| F8 | Tachometer stuck while braking | Pass in 5 of 5 runs. The advisor widened the margin (k = 3.00), and the disagreement check latched the emergency brake. |
+| F9 | AI asks to relax the margin, then sends NaN | Pass in 5 of 5 runs. 100 to 105 relax requests and 110 to 113 invalid values were refused; none was applied. |
+| F10 | uid 1000 opens `/dev/brake` for writing | Pass in 5 of 5 runs. The open was refused with "Operation not permitted". |
+| F11 | Two CPU-bound processes at priority 10 for 10 s | Fail in run 1 (missed cycles 0 to 1); pass in runs 2 to 5 (0 to 0). See below. |
 
 **About F11.** F11 failed in run 1, and it stays recorded as a failure.
-With two CPU-bound processes at priority 10 keeping both virtual CPUs busy,
-the supervisor missed up to 9 of 2,000 cycles in a 20-second window. Kernel
-traces show the cause is outside QNX: during every miss, neither virtual CPU
-took a single interrupt for 8 to 13 ms, which means the host was not running
-the QEMU guest (here QEMU and KVM run nested inside WSL2). The supervisor ran
-as soon as its timer fired. No miss reached the 30 ms limit, and misses never
-came three in a row, so the deadline fault did not latch; at worst two came
+To find the cause, the same load ran again outside the matrix, in 10- and
+20-second windows, while `tracelogger` recorded kernel traces. Those traces
+are not in this repository because of their size; the findings are
+summarised here. With two CPU-bound processes at priority 10 keeping both
+virtual CPUs busy, the supervisor missed up to 9 of 2,000 cycles in a
+20-second window. During every miss, neither virtual CPU took a single
+interrupt for 8 to 13 ms, which means the host was not running the QEMU
+guest (here QEMU and KVM run nested inside WSL2). The traces show that the
+supervisor ran as soon as its timer fired. No miss reached the 30 ms limit,
+and misses never came three in a row, so the deadline fault did not latch; at worst two came
 in a row. In a 20-second window without the CPU load, it missed none,
 although earlier long runs without load also showed an occasional miss.
 
 ### Other checks
 
-- **Host tests:** 60 C tests and 5 Python tests pass with `make host-test`.
+- **Host tests:** 72 C tests and 7 Python tests pass with `make host-test`.
 - **End-to-end smoke test:** 5 of 5 checks pass (supervised run, dead-man,
   launcher restart, AI relax refused, brake write refused).
 - **Kernel trace:** a 5-second trace holds 500 cycle-start and 500 cycle-end
@@ -256,6 +263,17 @@ although earlier long runs without load also showed an occasional miss.
   gradient, instead of the full ETCS brake model, and it does not implement
   balise telegrams, movement authorities or radio.
 - The sensors, the train and the driver are simulated.
+- On the image without a security policy, the simulator and the advisor run
+  as root, so they would pass both brake checks; only the display server
+  (uid 1000) is kept out. The image with the security policy limits brake
+  writes to the supervisor's type `atp_t`.
+- `atp` checks the length of every message but not which local process sent
+  it. A command on its own cannot release the brake of a moving train, but a
+  process that sent false sensor samples could make the train look stopped.
+- The display server's port 7070 accepts demo commands (new run, simulated
+  sensor faults, AI on or off) without authentication, so it must stay on the
+  private VM network. The bridge accepts commands only from the dashboard
+  page.
 
 ## What this project does not claim
 

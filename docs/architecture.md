@@ -3,8 +3,9 @@
 The system is six QNX processes on one QEMU x86_64 guest running QNX 8.0.
 Two of them are on the safety path: `brake_rm`, which owns the brake, and
 `atp`, the supervisor. Everything else (the train simulator, the AI
-advisor, the driver display server and the launcher) can crash or misbehave
-without stopping the brake from working.
+advisor, the driver display server and the launcher) can crash without
+stopping the brake from working, and none of them can release the brake of
+a moving train with a command (see "Commands to atp").
 
 ```mermaid
 flowchart LR
@@ -46,9 +47,12 @@ flowchart LR
 1. The timer pulse arrives at priority 50. QNX runs the receiving thread at
    the priority of what it receives, so the tick runs at 50 while a message
    from the advisor or the display runs at their own lower priority.
-2. `atp` takes the newest sample. If it is older than 50 ms, or the
-   tachometer and radar disagree for 5 cycles, or the sequence goes
-   backwards, or the cycle came late, it latches the emergency brake.
+2. `atp` takes the newest sample. It latches the emergency brake if the
+   sample is older than 50 ms, if the tachometer and radar disagree by more
+   than 10 km/h for more than 5 cycles, if a speed or odometer value is not
+   a valid number or a speed is negative, if the sequence or the odometer
+   goes backwards, or if 3 cycles in a row came late or more than 30 ms
+   passed since the last cycle.
 3. Otherwise it computes the speed used for supervision (measured speed plus
    the speed-error margin) and checks it against the line ceiling and every
    lower target in the next 8 km. The result is one of the ETCS-style levels:
@@ -100,7 +104,7 @@ The image can be built in three ways with `image/build-image.sh`:
 
 | Build | What happens |
 |-------|--------------|
-| No policy (default) | Without a policy, QNX grants the custom permission only to root, so the user ID check carries the decision. |
+| No policy (default) | Without a policy, QNX grants the custom permission only to root, so the user ID check carries the decision. The simulator and the advisor run as root, so on this image they would pass both checks; the display server (uid 1000) does not. |
 | `--secpol=open` | Every process gets its type, and `secpolgenerate` records every permission the system uses. |
 | `--secpol=secure` | The image enforces `image/secpol/atp.policy`, in which only the type `atp_t` holds `brake` `write`. |
 
@@ -116,6 +120,28 @@ Each process gets its type in one of two places. The start-up scripts run
 the types `sim_t`, `advisor_t` and `dmi_t` with
 `secpol_posix_spawnattr_settypeid` before it spawns each child.
 
+## Commands to atp
+
+`atp` receives sensor samples, AI advice, driver commands and operator
+commands on one named channel. It checks that every message is as long as
+its type requires and refuses a shorter one with EBADMSG. It does not check
+which local process sent a message, so the rules that protect the brake sit
+in the commands themselves (`common/atp_core.c`):
+
+- A driver reset clears an emergency brake only when the measured speed is
+  below 0.1 m/s (`atp_core_request_reset`).
+- A change between supervised and legacy mode is accepted only at
+  standstill.
+- A new run (`CTRL_RESTART`, used by `atpctl restart` and the dashboard's
+  run buttons) clears every latch only when the newest sensor sample shows
+  standstill, or shows that the simulator itself began a new run (sequence
+  number 50 or lower) (`atp_core_request_restart`). A process that sends
+  this command in the middle of a run is refused with EBUSY.
+
+A process that sent false sensor samples could still make a moving train
+look stopped. On the secure image, the policy decides which types may
+connect to `atp` at all.
+
 ## Fault containment
 
 | What fails | What happens |
@@ -124,5 +150,6 @@ the types `sim_t`, `advisor_t` and `dmi_t` with
 | Sensor data stops or is wrong | `atp` latches the emergency brake (F7, F8) |
 | `advisor` crashes or sends bad values | `atp` uses the base margin; the launcher restarts the advisor (F6, F9) |
 | `dmi` crashes | The launcher restarts it; the brake is unaffected (F5) |
-| A process other than `atp` writes to `/dev/brake` | The open is refused with EPERM (F10; with the security policy, also for root processes) |
-| Low-priority CPU load | `atp` runs at a higher priority than the load. F11 passed in three of four runs; the one failure was traced to the host not running the guest's virtual CPUs (see the README) |
+| A non-root process, such as the display server, writes to `/dev/brake` | The open is refused with EPERM (F10). With the security policy, every process except `atp` is refused, root included |
+| A process sends `atp` a command to start a new run while the train moves | Refused with EBUSY; the latches stay (`test_restart_rejected_while_moving`) |
+| Low-priority CPU load | `atp` runs at a higher priority than the load. F11 passed in four of five runs; the one failure was traced to the host not running the guest's virtual CPUs (see the README) |

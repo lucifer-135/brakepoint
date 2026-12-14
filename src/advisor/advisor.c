@@ -1,9 +1,11 @@
 /* advisor: the AI odometry-integrity advisor. Every 50 ms it fetches the
  * last 200 ms of sensor samples from atp, runs the 6-8-1 MLP, and sends
  * advice k = 1 + 2p, where p is the probability of a sensor fault. atp
- * only lets k widen the speed uncertainty; this process has no way to
- * command the brake. It runs at priority 12, below everything that
- * matters for safety, and the launcher restarts it if it dies. */
+ * only lets k widen the speed uncertainty. This process never opens the
+ * brake; it runs as root on the image without a security policy, and on
+ * the secure image its type advisor_t has no brake write permission. It
+ * runs at priority 12, below everything that matters for safety, and the
+ * launcher restarts it if it dies. */
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
