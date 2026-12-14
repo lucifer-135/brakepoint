@@ -33,7 +33,7 @@ target: $(TARGET_BINS)
 
 build/x86_64/%: $$(wildcard src/%/*.c) $(COMMON_SRC) $(COMMON_HDR) $(QNX_SRC) $(QNX_HDR)
 	@mkdir -p build/x86_64
-	$(QCC) $(TARGET_CFLAGS) -o $@ $(wildcard src/$*/*.c) $(COMMON_SRC) $(QNX_SRC) -lm -lsocket
+	$(QCC) $(TARGET_CFLAGS) -o $@ $(wildcard src/$*/*.c) $(COMMON_SRC) $(QNX_SRC) -lm -lsocket -lsecpol
 
 # The generator needs only the sensor model and the features, so it can be
 # built before weights.h exists.

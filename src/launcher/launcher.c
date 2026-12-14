@@ -8,6 +8,7 @@
  * Restarting the supervisor automatically would hide that failure. */
 #include <errno.h>
 #include <sched.h>
+#include <secpol/secpol.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +36,7 @@ typedef struct {
     int prio;
     int restart;
     uid_t uid; /* 0: inherit */
+    const char *type; /* security policy type; ignored when no policy is in use */
     pid_t pid;
     uint32_t restarts;
 } child_t;
@@ -59,6 +61,13 @@ static pid_t spawn_child(child_t *c)
         flags |= POSIX_SPAWN_SETCRED;
     }
     posix_spawnattr_setxflags(&attr, flags);
+    /* Called after setxflags, which would clear the POSIX_SPAWN_SETTYPEID
+     * flag this sets. Without a security policy it does nothing. */
+    if (secpol_posix_spawnattr_settypeid(NULL, &attr, c->type, SECPOL_TYPE_NAME) != 0) {
+        printf("launcher: cannot set type %s for %s\n", c->type, c->label);
+        posix_spawnattr_destroy(&attr);
+        return -1;
+    }
 
     pid_t pid = -1;
     int err = posix_spawn(&pid, c->argv[0], NULL, &attr, c->argv, environ);
@@ -151,9 +160,9 @@ int main(int argc, char **argv)
     snprintf(adv_path, sizeof(adv_path), "%s/advisor", dir);
     snprintf(dmi_path, sizeof(dmi_path), "%s/dmi", dir);
     child_t kids[] = {
-        {"train_sim", SIM_NAME, {sim_path, "-t", track, "-s", seed, NULL}, 45, 0, 0, -1, 0},
-        {"advisor", ADVISOR_NAME, {adv_path, NULL}, 12, 1, 0, -1, 0},
-        {"dmi", NULL, {dmi_path, "-p", port, "-t", track, NULL}, 10, 1, dmi_uid, -1, 0},
+        {"train_sim", SIM_NAME, {sim_path, "-t", track, "-s", seed, NULL}, 45, 0, 0, "sim_t", -1, 0},
+        {"advisor", ADVISOR_NAME, {adv_path, NULL}, 12, 1, 0, "advisor_t", -1, 0},
+        {"dmi", NULL, {dmi_path, "-p", port, "-t", track, NULL}, 10, 1, dmi_uid, "dmi_t", -1, 0},
     };
     int n = (int)(sizeof(kids) / sizeof(kids[0]));
 

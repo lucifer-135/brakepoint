@@ -1,8 +1,11 @@
 /* brake_rm: the brake output stage, as a QNX resource manager at /dev/brake.
  *
- * Only processes running as the user ID given with -u may open it for
- * writing; everyone else gets EPERM, so a crashed or compromised display
- * process cannot release the brake. A 10 ms timer pulse drives the
+ * A write open needs two things: the user ID given with -u, and the
+ * "write" permission of the security policy class "brake". Everyone else
+ * gets EPERM, so a crashed or compromised display process cannot release
+ * the brake, even when it runs as root. Without a security policy the
+ * permission check falls back to "client is root" (see the QNX docs,
+ * "Checking custom permissions when no policy is used"). A 10 ms timer pulse drives the
  * dead-man: once commands have started, a gap of more than 50 ms latches
  * the emergency brake until an explicit reset. */
 #include <devctl.h>
@@ -15,6 +18,7 @@
 #include <sys/iofunc.h>
 #include <sys/dispatch.h>
 #include <sys/neutrino.h>
+#include <secpol/secpol.h>
 #include <unistd.h>
 
 #include "atp_msg.h"
@@ -29,6 +33,7 @@ static resmgr_io_funcs_t io_funcs;
 static iofunc_attr_t attr;
 static brake_logic_t brake;
 static uid_t writer_uid;
+static secpol_permission_t *write_permission;
 static char read_buf[160];
 
 static int io_open(resmgr_context_t *ctp, io_open_t *msg, RESMGR_HANDLE_T *handle, void *extra)
@@ -41,6 +46,10 @@ static int io_open(resmgr_context_t *ctp, io_open_t *msg, RESMGR_HANDLE_T *handl
         uid_t uid = info->cred.euid;
         pid_t pid = info->pid;
         iofunc_client_info_ext_free(&info);
+        if (secpol_check_permission(&ctp->info, 0, write_permission) != 0) {
+            printf("brake_rm: refused write open from pid %d: no brake write permission\n", (int)pid);
+            return EPERM;
+        }
         if (uid != writer_uid) {
             printf("brake_rm: refused write open from uid %d (pid %d)\n", (int)uid, (int)pid);
             return EPERM;
@@ -156,6 +165,12 @@ int main(int argc, char **argv)
         return 1;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
+
+    write_permission = secpol_get_permission(NULL, "brake", "write", 0);
+    if (write_permission == NULL) {
+        perror("brake_rm: secpol_get_permission brake write");
+        return 1;
+    }
 
     dispatch_t *dpp = dispatch_create();
     if (dpp == NULL) {
