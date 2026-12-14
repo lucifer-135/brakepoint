@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 830" width="1100" height="830" role="img" aria-labelledby="title desc">
+  <title id="title">Brakepoint architecture: six QNX processes and the host dashboard</title>
+  <desc id="desc">train_sim sends sensor samples and the advisor sends the margin factor k to atp by message passing. atp sends a brake command to brake_rm with devctl every 10 ms, and train_sim reads the brake state from /dev/brake. atp publishes its status to dmi through shared memory, and dmi sends driver commands back to atp. dmi sends status lines to the host dashboard over TCP port 7070 and receives commands from it. The launcher starts and restarts train_sim, the advisor and dmi. atp and brake_rm form the safety path.</desc>
+  <defs>
+    <style>
+      text { font-family: "Libre Franklin", "Segoe UI", Helvetica, Arial, sans-serif; }
+      .name { font-size: 22px; font-weight: 700; fill: #fff6dd; }
+      .detail { font-size: 16px; fill: #c5ccc5; }
+      .label { font-size: 16px; fill: #e9ece6; }
+      .label-end { text-anchor: end; }
+      .label-mid { text-anchor: middle; }
+      .frame-label { font-size: 16px; font-weight: 600; }
+      .node { fill: #15191a; stroke: #56635b; stroke-width: 2; }
+      /* Every dash pattern repeats every 18 px, so moving the offset by -18 loops without a jump.
+         A falling dash offset moves the dashes from the start of a path to its end,
+         and each path is drawn from the sender to the receiver. */
+      .flow { fill: none; stroke-width: 2.5; animation: flow 0.4s linear infinite; }
+      .brake { stroke: #f2a922; stroke-width: 3.5; stroke-dasharray: 12 6; animation-duration: 0.35s; }
+      .msg { stroke: #fff6dd; stroke-dasharray: 12 6; }
+      .shm { stroke: #6fcf84; stroke-dasharray: 4 5; }
+      .net { stroke: #c5ccc5; stroke-dasharray: 14 4; }
+      .spawn { stroke: #8f9c93; stroke-width: 2; stroke-dasharray: 2 7; animation-duration: 1.2s; }
+      @keyframes flow { to { stroke-dashoffset: -18; } }
+      @media (prefers-reduced-motion: reduce) { .flow { animation: none; } }
+    </style>
+    <marker id="head-brake" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#f2a922"/></marker>
+    <marker id="head-msg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#fff6dd"/></marker>
+    <marker id="head-shm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#6fcf84"/></marker>
+    <marker id="head-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#c5ccc5"/></marker>
+    <marker id="head-spawn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#8f9c93"/></marker>
+  </defs>
+
+  <rect width="1100" height="830" rx="16" fill="#3a453f"/>
+
+  <rect x="12" y="16" width="1076" height="634" rx="14" fill="none" stroke="#7d8a81" stroke-width="1.5"/>
+  <text x="32" y="44" class="frame-label" fill="#c5ccc5">QNX 8.0 guest (x86_64 on QEMU)</text>
+
+  <rect x="400" y="92" width="680" height="146" rx="14" fill="none" stroke="#f2a922" stroke-opacity="0.65" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <text x="1068" y="228" class="frame-label label-end" fill="#f2a922">Safety path</text>
+
+  <path class="flow brake" marker-end="url(#head-brake)" d="M656 160 H818"/>
+  <text x="741" y="132" class="label label-mid">brake command</text>
+  <text x="741" y="150" class="label label-mid">devctl every 10 ms</text>
+
+  <path class="flow brake" style="stroke-width: 2.5" marker-end="url(#head-brake)" d="M946 110 V80 Q946 62 928 62 H189 Q171 62 171 80 V102"/>
+  <text x="558" y="52" class="label label-mid">brake state: train_sim reads /dev/brake</text>
+
+  <path class="flow msg" marker-end="url(#head-msg)" d="M286 160 H408"/>
+  <text x="351" y="132" class="label label-mid">sensor sample</text>
+  <text x="351" y="150" class="label label-mid">MsgSend</text>
+
+  <path class="flow msg" marker-end="url(#head-msg)" d="M286 360 C356 360 436 300 436 218"/>
+  <text x="380" y="262" class="label label-end">margin factor k</text>
+  <text x="380" y="280" class="label label-end">MsgSend</text>
+
+  <path class="flow shm" marker-end="url(#head-shm)" d="M470 210 V322"/>
+  <text x="482" y="258" class="label">status</text>
+  <text x="482" y="276" class="label">shared memory</text>
+
+  <path class="flow msg" marker-end="url(#head-msg)" d="M600 330 V218"/>
+  <text x="588" y="302" class="label label-end">commands</text>
+  <text x="588" y="320" class="label label-end">MsgSend</text>
+
+  <path class="flow net" marker-end="url(#head-net)" d="M470 430 V692"/>
+  <path class="flow net" marker-end="url(#head-net)" d="M600 700 V438"/>
+  <text x="458" y="682" class="label label-end">status lines</text>
+  <text x="535" y="682" class="label label-mid">TCP 7070</text>
+  <text x="612" y="682" class="label">commands</text>
+
+  <path class="flow spawn" marker-end="url(#head-spawn)" d="M171 520 V438"/>
+  <path class="flow spawn" marker-end="url(#head-spawn)" d="M56 565 H44 Q32 565 32 553 V172 Q32 160 44 160 H50"/>
+  <path class="flow spawn" marker-end="url(#head-spawn)" d="M286 565 H340 Q350 565 350 555 V410 Q350 400 360 400 H410"/>
+
+  <rect class="node" x="56" y="110" width="230" height="100" rx="10"/>
+  <text x="72" y="144" class="name">train_sim</text>
+  <text x="72" y="169" class="detail">simulator, priority 45</text>
+  <text x="72" y="191" class="detail">moves the train</text>
+
+  <rect class="node" x="56" y="330" width="230" height="100" rx="10"/>
+  <text x="72" y="364" class="name">advisor</text>
+  <text x="72" y="389" class="detail">AI model, priority 12</text>
+  <text x="72" y="411" class="detail">can only brake earlier</text>
+
+  <rect class="node" x="56" y="520" width="230" height="90" rx="10"/>
+  <text x="72" y="552" class="name">launcher</text>
+  <text x="72" y="576" class="detail">priority 20</text>
+  <text x="72" y="597" class="detail">starts and restarts</text>
+
+  <rect class="node" x="416" y="110" width="240" height="100" rx="10"/>
+  <text x="432" y="144" class="name">atp</text>
+  <text x="432" y="169" class="detail">supervisor, priority 50</text>
+  <text x="432" y="191" class="detail">checks speed every 10 ms</text>
+
+  <rect class="node" x="826" y="110" width="240" height="100" rx="10"/>
+  <text x="842" y="144" class="name">brake_rm</text>
+  <text x="842" y="169" class="detail">/dev/brake, priority 60</text>
+  <text x="842" y="191" class="detail">50 ms dead-man timer</text>
+
+  <rect class="node" x="416" y="330" width="240" height="100" rx="10"/>
+  <text x="432" y="364" class="name">dmi</text>
+  <text x="432" y="389" class="detail">display, priority 10</text>
+  <text x="432" y="411" class="detail">runs as uid 1000</text>
+
+  <rect class="node" x="416" y="700" width="240" height="100" rx="10"/>
+  <text x="432" y="734" class="name">Host dashboard</text>
+  <text x="432" y="759" class="detail">bridge.py and a browser</text>
+  <text x="432" y="781" class="detail">outside the QNX guest</text>
+
+  <path class="flow brake" d="M40 700 H80"/>
+  <text x="92" y="705" class="label">Brake device (devctl)</text>
+  <path class="flow msg" d="M40 730 H80"/>
+  <text x="92" y="735" class="label">Message passing (MsgSend)</text>
+  <path class="flow shm" d="M40 760 H80"/>
+  <text x="92" y="765" class="label">Shared memory</text>
+  <path class="flow net" d="M700 700 H740"/>
+  <text x="752" y="705" class="label">Network (TCP)</text>
+  <path class="flow spawn" d="M700 730 H740"/>
+  <text x="752" y="735" class="label">Process start and restart</text>
+  <text x="700" y="772" class="detail" style="font-size: 15px">The dashes move in the direction the data flows.</text>
+</svg>

@@ -38,6 +38,22 @@ The same Santiago approach runs twice on the QNX guest:
   ETCS-style braking curves for the curve ahead. It starts braking at about
   1,905 m, and the train passes the curve without derailing.
 
+These screenshots of the dashboard come from the recorded runs on the QNX
+guest.
+
+![The dashboard after the legacy run. The banner reads "Derailed at 181 km/h" and the speed trace drops to zero at 4 km.](docs/img/dashboard-legacy.png)
+
+*Legacy mode: the driver keeps 195 km/h and brakes only 250 m before the
+curve. The simulated train derails at 4,000 m at 181 km/h.*
+
+![The dashboard during the supervised run. The speed trace follows the permitted speed down from about 1.9 km, and the train enters the curve at 75 km/h.](docs/img/dashboard-supervised.png)
+
+*Supervised mode: the supervisor starts braking at about 1,905 m and holds
+the speed under the permitted speed (dashed amber line). The train enters the
+curve at 75 km/h. The dead-man counter on the right reads 1 because of an
+earlier take in the same session: a host stall made the guest miss one cycle,
+and brake_rm applied the emergency brake by itself.*
+
 Then the demo breaks the system on purpose: it kills the supervisor, stops
 it, crashes the display and the AI advisor, silences the sensors, asks the AI
 to relax the protection, writes to the brake from the wrong process, and
@@ -74,15 +90,9 @@ without stopping the brake from working. No command message on its own can
 release the brake of a moving train: a driver reset needs the sensors to
 show standstill, and a new run needs the simulator itself to have restarted.
 
-```mermaid
-flowchart LR
-    sim["train_sim (45)"] -- "sensor sample, MsgSend" --> atp["atp supervisor (50), 10 ms"]
-    adv["advisor (12), MLP"] -- "margin factor k, MsgSend" --> atp
-    atp -- "devctl every cycle" --> brake["brake_rm (60), /dev/brake, 50 ms dead-man"]
-    atp -. "shared memory" .-> dmi["dmi (10), uid 1000"]
-    launcher["launcher (20)"] -- "spawn, restart on death" --> sim & adv & dmi
-    dmi -- "TCP 7070" --> host["host dashboard"]
-```
+![Brakepoint architecture. train_sim and the advisor send messages to atp. atp commands brake_rm through /dev/brake every 10 ms, and train_sim reads the brake state. atp shares its status with dmi, which sends driver commands back to atp and talks to the host dashboard over TCP port 7070. The launcher starts and restarts train_sim, the advisor and dmi.](docs/img/architecture.svg)
+
+In the diagram, the moving dashes show the direction in which data flows.
 
 Every 10 ms, the supervisor checks that its sensor data is fresh and
 consistent, then compares the measured speed, plus a margin for measurement
@@ -313,7 +323,7 @@ although earlier long runs without load also showed an occasional miss.
 | `tests/host/` | Host unit and closed-loop tests |
 | `tests/target/`, `tests/faults/` | Checks on the QEMU guest and the fault matrix |
 | `tools/` | Deploy, start, trace, and the AI training pipeline |
-| `docs/` | Architecture and hazard log |
+| `docs/` | Architecture, hazard log, and the diagram and screenshots used in this README |
 
 ## Use of AI in building this project
 
