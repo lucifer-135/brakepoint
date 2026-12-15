@@ -6,7 +6,7 @@ approach to the 2013 Santiago de Compostela derailment, and brakes the
 simulated train before the curve. When one of its own processes fails, the
 brake stays safe.
 
-Demo video: the link will be added when the video is published.
+Demo video (2:53): [https://youtu.be/Q5ChgxHo2FM](https://youtu.be/Q5ChgxHo2FM)
 
 ## The problem
 
@@ -65,21 +65,22 @@ committed before the first run, in
 
 | QNX feature | File | Function | What it does here | Video |
 |-------------|------|----------|-------------------|-------|
-| Resource manager | [src/brake_rm/brake_rm.c](src/brake_rm/brake_rm.c) | `main` (`resmgr_attach`), `io_open`, `io_devctl` | The brake is a device, `/dev/brake`. The supervisor commands it with `devctl`; the simulator and the display read it. | |
-| Timer pulse as a dead-man | [src/brake_rm/brake_rm.c](src/brake_rm/brake_rm.c) | `main` (`timer_create` with `SIGEV_PULSE_INIT`), `on_tick` | If no brake command arrives for 50 ms, `brake_rm` applies and latches the emergency brake by itself. | |
-| Client credentials | [src/brake_rm/brake_rm.c](src/brake_rm/brake_rm.c) | `io_open` (`iofunc_client_info_ext`) | A write open is refused unless the caller has the user ID that `brake_rm` was started with. | |
-| Security policy permission | [src/brake_rm/brake_rm.c](src/brake_rm/brake_rm.c), [image/secpol/atp.policy](image/secpol/atp.policy) | `main` (`secpol_get_permission`), `io_open` (`secpol_check_permission`) | A write open also needs the custom permission `brake` `write`, which the policy grants only to the supervisor's type `atp_t`. | |
-| Security policy types | [src/launcher/launcher.c](src/launcher/launcher.c), [image/snippets/ifs_start.custom](image/snippets/ifs_start.custom) | `spawn_child` (`secpol_posix_spawnattr_settypeid`); `on -T` in the start-up script | Every process runs with its own type: `brake_rm_t`, `atp_t`, `sim_t`, `advisor_t`, `dmi_t`, `launcher_t`. | |
-| Native message passing | [src/atp/atp.c](src/atp/atp.c), [src/train_sim/train_sim.c](src/train_sim/train_sim.c), [src/advisor/advisor.c](src/advisor/advisor.c) | `main` (`name_attach`, `MsgReceive`), `send_sample` and `send_atp` (`MsgSend` with `TimerTimeout`) | Sensor samples, AI advice and driver commands reach the supervisor as messages. Senders time out instead of blocking. | |
-| Periodic timer pulse | [qnx/rt.c](qnx/rt.c), [src/atp/atp.c](src/atp/atp.c) | `rt_periodic_pulse`, `run_cycle` | A pulse every 10 ms drives the supervision cycle. | |
-| Fixed priorities (`SCHED_FIFO`) | [qnx/rt.c](qnx/rt.c), [src/launcher/launcher.c](src/launcher/launcher.c) | `rt_set_priority`, `spawn_child` (`POSIX_SPAWN_SETSCHEDULER`) | brake_rm 60, atp 50, train_sim 45, launcher 20, advisor 12, dmi 10. | |
-| Dropping privileges at spawn | [src/launcher/launcher.c](src/launcher/launcher.c) | `spawn_child` (`posix_spawnattr_setcred`, `POSIX_SPAWN_SETCRED`) | The network-facing display server runs as uid 1000, not as root. | |
-| Process-death notification | [src/launcher/launcher.c](src/launcher/launcher.c) | `main` (`MsgRegisterEvent`, `procmgr_event_notify_add`), `on_death` | The launcher restarts the advisor and the display when they die. | |
-| Shared memory | [common/status_shm.c](common/status_shm.c) | `shm_map`, `seq_write`, `seq_read` | The supervisor publishes its status; readers use a sequence lock and never block the writer. | |
-| Kernel trace user events | [src/atp/atp.c](src/atp/atp.c), [tools/trace.sh](tools/trace.sh) | `run_cycle` (`TraceEvent`) | Each cycle logs a start event (100) and an end event with its compute time (101), readable with `traceprinter` or the System Profiler. | |
-| Start from the boot image | [image/snippets/ifs_start.custom](image/snippets/ifs_start.custom), [image/snippets/ifs_files.custom](image/snippets/ifs_files.custom), [image/build-image.sh](image/build-image.sh) | IFS start-up script, `mkqnximage` | `brake_rm` and `atp` start from the image file system before the disks and the network come up. | |
+| Resource manager | [src/brake_rm/brake_rm.c](src/brake_rm/brake_rm.c) | `main` (`resmgr_attach`), `io_open`, `io_devctl` | The brake is a device, `/dev/brake`. The supervisor commands it with `devctl`; the simulator and the display read it. | [1:57](https://youtu.be/Q5ChgxHo2FM?t=117) |
+| Timer pulse as a dead-man | [src/brake_rm/brake_rm.c](src/brake_rm/brake_rm.c) | `main` (`timer_create` with `SIGEV_PULSE_INIT`), `on_tick` | If no brake command arrives for 50 ms, `brake_rm` applies and latches the emergency brake by itself. | [2:05](https://youtu.be/Q5ChgxHo2FM?t=125) |
+| Client credentials | [src/brake_rm/brake_rm.c](src/brake_rm/brake_rm.c) | `io_open` (`iofunc_client_info_ext`) | A write open is refused unless the caller has the user ID that `brake_rm` was started with. | Not shown |
+| Security policy permission | [src/brake_rm/brake_rm.c](src/brake_rm/brake_rm.c), [image/secpol/atp.policy](image/secpol/atp.policy) | `main` (`secpol_get_permission`), `io_open` (`secpol_check_permission`) | A write open also needs the custom permission `brake` `write`, which the policy grants only to the supervisor's type `atp_t`. | [2:19](https://youtu.be/Q5ChgxHo2FM?t=139) |
+| Security policy types | [src/launcher/launcher.c](src/launcher/launcher.c), [image/snippets/ifs_start.custom](image/snippets/ifs_start.custom) | `spawn_child` (`secpol_posix_spawnattr_settypeid`); `on -T` in the start-up script | Every process runs with its own type: `brake_rm_t`, `atp_t`, `sim_t`, `advisor_t`, `dmi_t`, `launcher_t`. | [2:13](https://youtu.be/Q5ChgxHo2FM?t=133) |
+| Native message passing | [src/atp/atp.c](src/atp/atp.c), [src/train_sim/train_sim.c](src/train_sim/train_sim.c), [src/advisor/advisor.c](src/advisor/advisor.c) | `main` (`name_attach`, `MsgReceive`), `send_sample` and `send_atp` (`MsgSend` with `TimerTimeout`) | Sensor samples, AI advice and driver commands reach the supervisor as messages. Senders time out instead of blocking. | [1:47](https://youtu.be/Q5ChgxHo2FM?t=107) |
+| Periodic timer pulse | [qnx/rt.c](qnx/rt.c), [src/atp/atp.c](src/atp/atp.c) | `rt_periodic_pulse`, `run_cycle` | A pulse every 10 ms drives the supervision cycle. | [1:07](https://youtu.be/Q5ChgxHo2FM?t=67) |
+| Fixed priorities (`SCHED_FIFO`) | [qnx/rt.c](qnx/rt.c), [src/launcher/launcher.c](src/launcher/launcher.c) | `rt_set_priority`, `spawn_child` (`POSIX_SPAWN_SETSCHEDULER`) | brake_rm 60, atp 50, train_sim 45, launcher 20, advisor 12, dmi 10. | Not shown |
+| Dropping privileges at spawn | [src/launcher/launcher.c](src/launcher/launcher.c) | `spawn_child` (`posix_spawnattr_setcred`, `POSIX_SPAWN_SETCRED`) | The network-facing display server runs as uid 1000, not as root. | [1:43](https://youtu.be/Q5ChgxHo2FM?t=103) |
+| Process-death notification | [src/launcher/launcher.c](src/launcher/launcher.c) | `main` (`MsgRegisterEvent`, `procmgr_event_notify_add`), `on_death` | The launcher restarts the advisor and the display when they die. | [1:39](https://youtu.be/Q5ChgxHo2FM?t=99) |
+| Shared memory | [common/status_shm.c](common/status_shm.c) | `shm_map`, `seq_write`, `seq_read` | The supervisor publishes its status; readers use a sequence lock and never block the writer. | Not shown |
+| Kernel trace user events | [src/atp/atp.c](src/atp/atp.c), [tools/trace.sh](tools/trace.sh) | `run_cycle` (`TraceEvent`) | Each cycle logs a start event (100) and an end event with its compute time (101), readable with `traceprinter` or the System Profiler. | Not shown |
+| Start from the boot image | [image/snippets/ifs_start.custom](image/snippets/ifs_start.custom), [image/snippets/ifs_files.custom](image/snippets/ifs_files.custom), [image/build-image.sh](image/build-image.sh) | IFS start-up script, `mkqnximage` | `brake_rm` and `atp` start from the image file system before the disks and the network come up. | Not shown |
 
-The video timestamps will be filled in when the video is published.
+The Video column links to the moment in the demo video that shows the feature.
+Features marked "Not shown" are in the code but not in the video.
 
 ## How it works
 
